@@ -22,9 +22,17 @@ const PRICE_DIGITS = 1;           // the OKX BTC-USD index has one decimal
 const TV_SYMBOL = 'CAPITALCOM:BTCUSD';
 
 const DEFAULT_PANES = { flow: false, oi: false, funding: false, ls: false, liq: false };
-const settings = Object.assign({ tf: '15m', chartMode: 'spot' }, store.get('bt_market_settings', {}));
-settings.panes = Object.assign({ ...DEFAULT_PANES }, settings.panes || {});
-Object.keys(settings.panes).forEach((k) => { if (!(k in DEFAULT_PANES)) delete settings.panes[k]; });
+const DEFAULT_LAYERS = { zones: true, walls: false, hlLiq: false };   // drawn on the price chart
+const DEFAULT_VENUES = { perp: true, spot: true, hl: true };
+const settings = Object.assign({ tf: '15m', chartMode: 'spot', zoneWidth: 100, zoneRange: 1.5, wallMin: 20 }, store.get('bt_market_settings', {}));
+for (const [key, def] of [['panes', DEFAULT_PANES], ['layers', DEFAULT_LAYERS], ['venues', DEFAULT_VENUES]]) {
+    const merged = { ...def };
+    for (const k of Object.keys(def)) if (settings[key] && k in settings[key]) merged[k] = Boolean(settings[key][k]);
+    settings[key] = merged;
+}
+if (![100, 250, 500].includes(settings.zoneWidth)) settings.zoneWidth = 100;
+if (![1, 1.5, 2.5].includes(settings.zoneRange)) settings.zoneRange = 1.5;
+if (![10, 20, 50].includes(settings.wallMin)) settings.wallMin = 20;
 if (!TIMEFRAMES[settings.tf]) settings.tf = '15m';
 if (!['spot', 'tradingview'].includes(settings.chartMode)) settings.chartMode = 'spot';
 function saveSettings() { store.set('bt_market_settings', settings); }
@@ -162,9 +170,13 @@ function updateCaption() {
     if (settings.chartMode !== 'spot') return;
     const n = state.candles.length;
     const from = n ? utcTime(state.candles[0].time, true) : '–';
-    $('chart-caption').textContent =
-        `OKX BTC/USD index (composite of spot exchange prices), ${settings.tf} candles, ${n} bars from ${from} UTC. ` +
-        `Last candle refresh ${state.candlesTs ? utcTime(state.candlesTs) : '–'} UTC; the latest bar follows the live index every 2 s.`;
+    const items = [`<span class="lg"><i class="lg-candle"></i>OKX BTC/USD index (composite of spot exchange prices), ${settings.tf} candles, ${n} bars from ${from} UTC;
+        refreshed ${state.candlesTs ? utcTime(state.candlesTs) : '–'} UTC, the latest bar follows the live index every 2 s</span>`];
+    const L = settings.layers;
+    if (L.zones) items.push(`<span class="lg"><i class="lg-zone-buy"></i><i class="lg-zone-sell"></i>Order book zones: resting bids (green) and asks (red), $${settings.zoneWidth} zones within ±${settings.zoneRange}%</span>`);
+    if (L.walls) items.push(`<span class="lg"><i class="lg-walls"></i>Walls: single OKX levels with ${settings.wallMin}+ BTC, with their age</span>`);
+    if (L.hlLiq) items.push('<span class="lg"><i class="lg-hl"></i>Hyperliquid liquidation prices of public positions (right side), summed per zone</span>');
+    $('chart-caption').innerHTML = items.join('');
 }
 
 // ---------------------------------------------------------------- chart
@@ -183,8 +195,51 @@ function initChart() {
         upColor: THEME.up, downColor: THEME.down, borderVisible: false,
         wickUpColor: THEME.up, wickDownColor: THEME.down,
         priceFormat: { type: 'price', precision: PRICE_DIGITS, minMove: 0.1 },
+        // zoom out far enough that the order book zones are in view
+        autoscaleInfoProvider: (original) => {
+            const res = original();
+            const prices = typeof bookAutoscalePrices === 'function' ? bookAutoscalePrices() : [];
+            if (!res || settings.chartMode !== 'spot' || !prices.length) return res;
+            return {
+                priceRange: { minValue: Math.min(res.priceRange.minValue, ...prices), maxValue: Math.max(res.priceRange.maxValue, ...prices) },
+                margins: res.margins,
+            };
+        },
     });
     registerFitOnShow(state.chart);
+    state.overlay = $('chart-overlay');
+    requestAnimationFrame(drawOverlayLoop);
+}
+
+// Canvas on top of the chart for the order book zones and the Hyperliquid liquidation clusters.
+let lastOverlayDraw = 0;
+function drawOverlayLoop(t) {
+    if (t - lastOverlayDraw > 150 && settings.chartMode === 'spot' && document.visibilityState === 'visible') {
+        drawOverlay();
+        lastOverlayDraw = t;
+    }
+    requestAnimationFrame(drawOverlayLoop);
+}
+
+function drawOverlay() {
+    const canvas = state.overlay;
+    if (!canvas || !state.series) return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    if (!rect.width) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        canvas.style.width = `${rect.width}px`;
+        canvas.style.height = `${rect.height}px`;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+    const paneWidth = state.chart.timeScale().width();
+    const paneHeight = rect.height - state.chart.timeScale().height();
+    if (typeof drawBookZones === 'function') drawBookZones(ctx, paneWidth, paneHeight);
+    if (typeof drawHlClusters === 'function') drawHlClusters(ctx, paneWidth, paneHeight);
 }
 
 // ---------------------------------------------------------------- TradingView widget (Capital.com feed)
@@ -215,6 +270,8 @@ function syncControls() {
     $('tv-widget').hidden = spotMode;
     $('tf-group').hidden = !spotMode;
     if (spotMode) updateCaption();
+    if (typeof updateBookLines === 'function') updateBookLines();
+    if (typeof updateHlLines === 'function') updateHlLines();
     else $('chart-caption').textContent = 'TradingView chart, Capital.com BTC/USD feed (a broker price, may differ slightly from the OKX index in the header).';
 }
 
