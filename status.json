@@ -1,1 +1,1 @@
-{"generated_utc":"2026-12-25 18:31","run_seconds":8.7,"run_id":"51829598898","jobs":{"news":{"ok":true,"info":"0 new articles, 61 stories, 0 summaries written, 0 queued","seconds":8.7},"probe":{"ok":true,"info":"skipped (fresh)","seconds":0.0}}}
+{"generated_utc":"2026-12-25 18:41","run_seconds":17.4,"run_id":"51830771459","jobs":{"news":{"ok":true,"info":"0 new articles, 61 stories, 0 summaries written, 0 queued; feeds failing: GN CoinDesk","seconds":17.4},"probe":{"ok":true,"info":"skipped (fresh)","seconds":0.0}}}
