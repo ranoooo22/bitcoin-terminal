@@ -82,18 +82,19 @@ def update_probe():
 JOBS = (update_probe,)
 
 
+def run_job(job):
+    """Run one job; return {"ok": bool, "info" or "error": str, "seconds": float}. Never raises."""
+    t0 = time.time()
+    try:
+        result = {"ok": True, "info": job() or "ok"}
+    except Exception as ex:  # one broken job must not stop the others
+        traceback.print_exc()
+        print(f"::error::{job.__name__} failed: {ex}")
+        result = {"ok": False, "error": f"{type(ex).__name__}: {ex}"[:300]}
+    result["seconds"] = round(time.time() - t0, 1)
+    return result
+
+
 def run_all():
-    """Run every job; return {job_name: {"ok": bool, "info" or "error": str, "seconds": float}}."""
-    results = {}
-    for job in JOBS:
-        name = job.__name__.removeprefix("update_")
-        t0 = time.time()
-        try:
-            info = job()
-            results[name] = {"ok": True, "info": info or "ok"}
-        except Exception as ex:  # one broken job must not stop the others
-            traceback.print_exc()
-            print(f"::error::{name} failed: {ex}")
-            results[name] = {"ok": False, "error": f"{type(ex).__name__}: {ex}"[:300]}
-        results[name]["seconds"] = round(time.time() - t0, 1)
-    return results
+    """Run every market data job; return {job_name: run_job() result}."""
+    return {job.__name__.removeprefix("update_"): run_job(job) for job in JOBS}

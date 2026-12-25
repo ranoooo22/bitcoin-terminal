@@ -20,6 +20,7 @@
             </div>
             <nav class="tabs">
                 <button class="tab active" data-tab="market">Market</button>
+                <button class="tab" data-tab="news">News <span class="tab-count" id="tab-news-count">–</span></button>
             </nav>
         </div>
     </header>
@@ -42,15 +43,61 @@
                 <div class="caption" id="chart-caption"></div>
             </div>
         </section>
+
+        <!-- NEWS -->
+        <section id="tab-news" class="tab-panel">
+            <div class="toolbar news-toolbar">
+                <input type="search" id="news-search" placeholder="Search headlines, summaries, sources…">
+                <button class="tool-btn filter-toggle" id="news-filter-toggle" aria-expanded="false">Filters</button>
+                <select id="news-topic" aria-label="Topic"><option value="all">All topics</option></select>
+                <select id="news-hours" aria-label="Period">
+                    <option value="3">Last 3 h</option><option value="6">Last 6 h</option>
+                    <option value="12">Last 12 h</option><option value="24">Last 24 h</option><option value="48">Last 48 h</option>
+                </select>
+                <select id="news-view" aria-label="Show">
+                    <option value="all">All stories</option>
+                    <option value="pinned">Pinned only</option>
+                    <option value="multi">2+ sources only</option>
+                </select>
+                <select id="news-sort" aria-label="Sort">
+                    <option value="updated">Newest update first</option>
+                    <option value="first">Newest first report</option>
+                    <option value="sources">Most sources</option>
+                    <option value="oldest">Oldest first</option>
+                </select>
+            </div>
+            <div class="news-bar">
+                <div>
+                    <span id="news-count">–</span>
+                    <button class="chip" id="pin-filter" title="Show pinned only">★ <span id="pin-count">0</span> pinned</button>
+                    <label class="check small" title="Stories the AI marked as not relevant for a bitcoin trader (altcoins, price predictions, promotions, other countries' data)">
+                        <input type="checkbox" id="news-show-filtered"> Show <span id="filtered-count">0</span> off-topic</label>
+                </div>
+                <div>
+                    <button class="link-btn" id="expand-all">Expand all</button>
+                    <button class="link-btn" id="collapse-all">Collapse all</button>
+                </div>
+            </div>
+            <div id="news-list"><div class="empty">Loading news…</div></div>
+            <details class="feed-health">
+                <summary id="feed-health-summary">Feed status</summary>
+                <ul id="feed-health-list"></ul>
+                <p>Sources: The Block, Decrypt, DL News and Cointelegraph (RSS), Federal Reserve and CFTC press releases,
+                    and Google News searches limited to Reuters, Bloomberg, CNBC, WSJ, FT, AP, Axios, Barron's, Politico, Fortune and CoinDesk.
+                    Altcoin-only headlines, price predictions and promotional articles are dropped before the AI sees them.</p>
+            </details>
+        </section>
     </main>
 
     <footer class="footer">
-        <div>Times in UTC. Raw market data only: no signals, forecasts or recommendations.</div>
+        <div>Times in UTC. Raw market data only: no signals, forecasts or recommendations.
+            News summaries are written by an AI from the linked articles and contain no market commentary; check the sources for anything important.</div>
         <div id="backend-status" class="muted"></div>
     </footer>
 
     <script src="js/util.js"></script>
     <script src="js/market.js"></script>
+    <script src="js/news.js"></script>
     <script src="js/status.js"></script>
     <script>
         (function () {
@@ -64,6 +111,7 @@
             document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
             show(store.get('bt_tab', 'market'));
             startMarket();
+            startNews();
             startStatus();
         })();
     </script>

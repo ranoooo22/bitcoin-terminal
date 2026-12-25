@@ -32,6 +32,12 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: .model_cache
+          key: fastembed-all-MiniLM-L6-v2
+
       - name: Run aggregator
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -43,7 +49,7 @@ jobs:
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           # add whichever data files this run produced (a failed job may not have written its file)
-          for f in status.json probe.json; do
+          for f in data.json status.json probe.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           if git diff --staged --quiet; then exit 0; fi
@@ -53,8 +59,9 @@ jobs:
           # failed afterwards: a network problem must never pass unnoticed.
           git config --global http.version HTTP/1.1
           for i in 1 2 3 4; do
-            # on a conflict keep this run's freshly generated files
-            if git pull --rebase -X theirs origin main && git push; then
+            # on a conflict keep this run's freshly generated files. The branch the run was started on:
+            # main normally, a feature branch for a test run before a merge.
+            if git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
               if [ "$i" -eq 1 ]; then exit 0; fi
               echo "::error::Pull/push to GitHub failed $((i - 1))x, worked on attempt $i. Data is saved; run marked failed so the problem is seen."
               exit 1
