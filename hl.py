@@ -56,7 +56,7 @@ class TradeListener(threading.Thread):
     def __init__(self):
         super().__init__(daemon=True)
         self.users, self.trades, self.error = set(), 0, None
-        self._stop = threading.Event()
+        self._halt = threading.Event()
 
     def run(self):
         try:
@@ -64,7 +64,7 @@ class TradeListener(threading.Thread):
             ws = websocket.create_connection(WS_URL, timeout=10)
             ws.send(json.dumps({"method": "subscribe", "subscription": {"type": "trades", "coin": COIN}}))
             t0 = time.time()
-            while not self._stop.is_set() and time.time() - t0 < LISTEN_MAX_S:
+            while not self._halt.is_set() and time.time() - t0 < LISTEN_MAX_S:
                 try:
                     msg = json.loads(ws.recv())
                 except websocket.WebSocketTimeoutException:
@@ -78,7 +78,7 @@ class TradeListener(threading.Thread):
             self.error = f"{type(ex).__name__}: {ex}"
 
     def stop(self):
-        self._stop.set()
+        self._halt.set()
 
 
 def load_wallets():
