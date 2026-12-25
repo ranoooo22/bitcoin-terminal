@@ -1,4 +1,4 @@
-/* Working layout for stage 1. The final design and phone layout come in stage 7. */
+/* Layout, controls and phone layout follow the gold site (Rano); colours are bitcoin's own. */
 :root {
     --inset: #f8f9fb;
     --line-soft: #eceef1;
@@ -37,6 +37,7 @@ a { color: var(--text); }
 .empty { color: var(--muted); text-align: center; padding: 28px 12px; font-size: 0.88rem; }
 
 /* ---------- top bar */
+/* no backdrop-filter here: it would turn the topbar into the containing block of the fixed phone tab bar */
 .topbar { position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--line); }
 .topbar-inner { max-width: 1400px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 9px; }
@@ -46,8 +47,6 @@ a { color: var(--text); }
 .spot-price { font-size: 1.2rem; font-weight: 650; letter-spacing: -0.01em; }
 .hdr-change { font-size: 0.85rem; font-weight: 600; }
 .spot-meta { color: var(--muted); font-size: 0.78rem; }
-/* one tab only (stage 1): no tab bar */
-.tabs:has(.tab:only-child) { display: none; }
 .tabs { margin-left: auto; display: flex; gap: 2px; background: var(--panel-2); border-radius: 999px; padding: 3px; }
 .tab { background: none; border: 0; padding: 6px 16px; border-radius: 999px; cursor: pointer; font-size: 0.88rem; font-weight: 550; color: var(--text-2); }
 .tab:hover { color: var(--text); }
@@ -55,15 +54,15 @@ a { color: var(--text); }
 .tab-count { font-weight: 500; color: var(--muted); margin-left: 3px; font-variant-numeric: tabular-nums; }
 
 /* ---------- layout */
-.page { max-width: 1400px; margin: 0 auto; padding: 18px 20px 24px; }
+.page { max-width: 1400px; margin: 0 auto; padding: 18px 20px 32px; }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; min-width: 0; box-shadow: var(--shadow); }
 .caption { color: var(--muted); font-size: 0.8rem; margin-top: 10px; }
 
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-.seg { display: inline-flex; background: var(--panel-2); border-radius: 8px; padding: 3px; gap: 2px; }
-.seg button { background: none; border: 0; padding: 5px 11px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 550; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.seg { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 3px; }
+.seg button { background: none; border: 0; padding: 5px 12px; border-radius: 999px; cursor: pointer; font-size: 0.84rem; font-weight: 550; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .seg button:hover { color: var(--text); }
 .seg button.active { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(20, 30, 50, 0.12); }
 
@@ -88,7 +87,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 /* ---------- news */
 #tab-news { max-width: 920px; margin: 0 auto; }
-.news-toolbar input[type="search"] { flex: 1 1 180px; }
+.news-toolbar input[type="search"] { flex: 1 1 260px; }
 .news-filter-note { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px;
     background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 12px; color: var(--text-2); font-size: 0.85rem; }
 .news-filter-note b { color: var(--accent-text); }
@@ -100,7 +99,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; cursor: pointer; }
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .card-time { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.badge { font-size: 0.72rem; font-weight: 550; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); color: var(--text-2); }
+.badge { font-size: 0.72rem; font-weight: 550; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid transparent; color: var(--text-2); }
 .badge.pin { background: var(--accent-soft); color: var(--accent-text); }
 .badge.state { color: var(--state); background: rgba(148, 70, 109, 0.08); }
 .badge.pending { color: var(--accent-text); }
@@ -132,19 +131,40 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .footer { max-width: 1400px; margin: 0 auto; padding: 0 20px 28px; color: var(--muted); font-size: 0.78rem; display: flex; flex-direction: column; gap: 4px; }
 
 /* ---------- phone */
-@media (max-width: 700px) {
-    .topbar-inner { padding: 8px 12px; gap: 6px 14px; }
-    .page { padding: 12px 10px 20px; }
-    .panel { padding: 10px; }
-    .chart-wrap { height: 62vh; min-height: 340px; }
-    .footer { padding: 0 12px 24px; }
+@media (max-width: 680px) {
+    body { font-size: 14.5px; }
+    .topbar-inner { gap: 10px; padding: 9px 16px; }
+    /* navigation at the bottom, within thumb reach */
+    .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 200; margin: 0; width: 100%; border-radius: 0;
+        border-top: 1px solid var(--line); padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+    .tab { flex: 1; padding: 11px 6px; font-size: 0.9rem; border-radius: 10px; }
+    .tab.active { background: var(--panel-2); box-shadow: none; }
+    body { padding-bottom: 72px; }
+    .page { padding: 12px 16px 20px; }
+    .panel { padding: 14px; }
+    .footer { padding: 0 16px 24px; }
+    /* toolbar: the timeframes scroll sideways */
+    .toolbar { gap: 8px; }
+    .toolbar .seg { overflow-x: auto; max-width: 100%; }
+    .seg button { padding: 8px 12px; white-space: nowrap; }
     .pin-btn, .link-btn, .chip { padding: 8px 12px; }
-    /* news filters folded behind a button */
-    /* search + Filters button on the first row; the menus wrap below it, two per row */
+    /* header in one line: name, price, change; the price-feed error stays visible */
+    .spot-label, .spot-meta { display: none; }
+    #hdr-spot-time.down { display: inline; }
+    .topbar-inner { flex-wrap: nowrap; }
+    .spot-block { gap: 6px; }
+    .spot-price { font-size: 1.1rem; }
+    .chart-wrap { height: 400px; }
+    /* news filters folded behind a button: search + Filters on the first row, the menus below, two per row */
     .news-toolbar input[type="search"] { flex: 1 1 200px; min-width: 0; }
     .filter-toggle { display: inline-block; flex: 0 0 auto; }
     .news-toolbar select { display: none; flex: 1 1 45%; }
     .news-toolbar.filters-open select { display: block; }
     #expand-all, #collapse-all { display: none; }
     .news-card { padding: 12px 14px 8px; }
+}
+@media (max-width: 360px) {
+    /* very narrow phones: price and change only, so the header stays on one line */
+    .brand-name { display: none; }
 }
