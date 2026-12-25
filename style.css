@@ -73,6 +73,7 @@ a { color: var(--text); }
 /* ---------- chart */
 .chart-wrap { position: relative; height: 560px; }
 #spot-chart { position: absolute; inset: 0; }
+#tv-widget { border-radius: var(--radius-sm); overflow: hidden; }
 .chart-status { position: absolute; top: 8px; left: 10px; z-index: 3; color: var(--muted); font-size: 0.82rem; pointer-events: none; }
 
 /* ---------- controls */
