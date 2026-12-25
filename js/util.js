@@ -4,12 +4,12 @@ const $ = (id) => document.getElementById(id);
 
 // Colours shared by all charts and canvas overlays (keep in line with style.css)
 const THEME = {
-    text: '#6b7280', grid: '#eef0f3', border: '#e3e6ea',
+    text: '#766358', grid: '#f3e8de', border: '#ecdccf',
     font: '-apple-system, BlinkMacSystemFont, Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-    up: '#2e8b57', down: '#c4473a', accent: '#d9822b', info: '#4f7aa6', violet: '#7a68a6',
+    up: '#3d8a5e', down: '#c4473a', accent: '#e3955a', info: '#5a7a99', violet: '#7a68a6',
 };
 // the same colours as "r, g, b" for rgba()
-const RGB = { up: '46, 139, 87', down: '196, 71, 58', accent: '217, 130, 43', info: '79, 122, 166' };
+const RGB = { up: '61, 138, 94', down: '196, 71, 58', accent: '227, 149, 90', info: '90, 122, 153' };
 const rgba = (name, alpha) => `rgba(${RGB[name]}, ${alpha})`;
 const chartLayout = (extra = {}) => ({ background: { type: 'solid', color: 'transparent' }, textColor: THEME.text, fontFamily: THEME.font, ...extra });
 const chartGrid = (vert = true) => ({ vertLines: vert ? { color: THEME.grid } : { visible: false }, horzLines: { color: THEME.grid } });
