@@ -1,1 +1,1 @@
-{"generated_utc":"2026-12-25 16:01","run_seconds":18.1,"run_id":"51811193109","jobs":{"news":{"ok":true,"info":"0 new articles, 64 stories, 0 summaries written, 0 queued","seconds":17.2},"probe":{"ok":true,"info":"ok","seconds":0.9}}}
+{"generated_utc":"2026-12-25 16:11","run_seconds":19.9,"run_id":"51812379858","jobs":{"news":{"ok":true,"info":"2 new articles, 66 stories, 2 summaries written, 0 queued","seconds":19.9},"probe":{"ok":true,"info":"skipped (fresh)","seconds":0.0}}}
