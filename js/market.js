@@ -61,7 +61,7 @@ function renderSpotHeader() {
     const t = $('hdr-spot-time');
     t.classList.remove('down');
     t.textContent = `${utcTime(state.spotTs)}:${new Date(state.spotTs * 1000).toISOString().slice(17, 19)} UTC`;
-    document.title = `${fmt(state.spot, 0)} · BTC Terminal`;
+    document.title = `${fmt(state.spot, 0)} · ₿ Rano`;
 }
 
 // ---------------------------------------------------------------- candles

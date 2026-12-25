@@ -40,7 +40,6 @@ a { color: var(--text); }
 .topbar { position: sticky; top: 0; z-index: 50; background: var(--bg); border-bottom: 1px solid var(--line); }
 .topbar-inner { max-width: 1400px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 9px; }
-.brand-mark { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
 .brand-name { font-weight: 650; font-size: 1rem; letter-spacing: -0.01em; }
 .spot-block { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
 .spot-label { color: var(--muted); font-size: 0.8rem; }
