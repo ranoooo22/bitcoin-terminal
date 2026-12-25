@@ -1,8 +1,8 @@
 """Entry point of the update workflow (python -u aggregator.py).
 
-Stage 1: no news pipeline yet (stage 2 adds it here). Runs the market data jobs in extras.py,
-then writes status.json: when this run finished and which jobs worked, so the page can show
-how fresh the backend data is.
+Runs the news pipeline (news.py -> data.json), then the market data jobs in extras.py, then
+writes status.json: when this run finished and which jobs worked, so the page can show how
+fresh the backend data is.
 
 A failed job never stops the others. Failed job names are written to .failed_jobs, which the
 workflow reads after the push to mark the run failed (data of the other jobs is still saved).
@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timezone
 
 import extras
+import news
 
 STATUS_FILE = "status.json"
 FAILED_MARKER = ".failed_jobs"
@@ -20,7 +21,8 @@ FAILED_MARKER = ".failed_jobs"
 
 def main():
     started = time.time()
-    results = extras.run_all()
+    results = {"news": extras.run_job(news.update_news)}
+    results.update(extras.run_all())
     failed = [name for name, r in results.items() if not r["ok"]]
 
     status = {
