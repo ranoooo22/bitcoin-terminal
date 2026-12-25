@@ -1,1 +1,1 @@
-{"generated_utc":"2026-12-25 12:27","run_seconds":11.4,"run_id":"51784910990","jobs":{"news":{"ok":false,"error":"RuntimeError: Gemini wrote no summary this run (3 new articles, 70 stories, 0 summaries written, 70 queued)","seconds":11.4},"probe":{"ok":true,"info":"skipped (fresh)","seconds":0.0}}}
+{"generated_utc":"2026-12-25 12:32","run_seconds":36.4,"run_id":"51785415582","jobs":{"news":{"ok":true,"info":"6 new articles, 70 stories, 36 summaries written, 34 queued","seconds":36.4},"probe":{"ok":true,"info":"skipped (fresh)","seconds":0.0}}}
