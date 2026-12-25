@@ -5,6 +5,7 @@
  *  - Price & candles: OKX BTC-USD index (composite of spot exchange prices), live in the browser.
  *  - Candles load newest first; older pages follow one by one, so the chart shows at once and the
  *    browser never fires many requests together.
+ *  - The TradingView widget shows the Capital.com BTC/USD feed as an alternative chart (as on the gold site).
  */
 
 const OKX = 'https://www.okx.com/api/v5';
@@ -18,9 +19,14 @@ const HISTORY_PAGE_GAP_MS = 250;  // pause between them (OKX: 10 requests / 2 s 
 const SPOT_POLL_MS = 2000;
 const CANDLE_REFRESH_MS = 60 * 1000;
 const PRICE_DIGITS = 1;           // the OKX BTC-USD index has one decimal
+const TV_SYMBOL = 'CAPITALCOM:BTCUSD';
 
-const settings = Object.assign({ tf: '15m' }, store.get('bt_market_settings', {}));
+const DEFAULT_PANES = { flow: false, oi: false, funding: false, ls: false, liq: false };
+const settings = Object.assign({ tf: '15m', chartMode: 'spot' }, store.get('bt_market_settings', {}));
+settings.panes = Object.assign({ ...DEFAULT_PANES }, settings.panes || {});
+Object.keys(settings.panes).forEach((k) => { if (!(k in DEFAULT_PANES)) delete settings.panes[k]; });
 if (!TIMEFRAMES[settings.tf]) settings.tf = '15m';
+if (!['spot', 'tradingview'].includes(settings.chartMode)) settings.chartMode = 'spot';
 function saveSettings() { store.set('bt_market_settings', settings); }
 
 const state = {
@@ -28,6 +34,7 @@ const state = {
     candles: [], chart: null, series: null,
     loadGen: 0,                   // bumped on every full reload; a stale history load stops itself
     candlesTs: 0,                 // when the candles were last refreshed (s)
+    tvLoaded: false,
 };
 
 // ---------------------------------------------------------------- spot
@@ -152,6 +159,7 @@ function applySpotToCandles() {
 }
 
 function updateCaption() {
+    if (settings.chartMode !== 'spot') return;
     const n = state.candles.length;
     const from = n ? utcTime(state.candles[0].time, true) : '–';
     $('chart-caption').textContent =
@@ -179,13 +187,44 @@ function initChart() {
     registerFitOnShow(state.chart);
 }
 
+// ---------------------------------------------------------------- TradingView widget (Capital.com feed)
+
+function loadTradingView() {
+    if (state.tvLoaded) return;
+    state.tvLoaded = true;
+    const s = document.createElement('script');
+    s.src = 'https://s3.tradingview.com/tv.js';
+    s.onload = () => {
+        new window.TradingView.widget({
+            container_id: 'tv-widget', symbol: TV_SYMBOL, interval: '15',
+            timezone: 'Etc/UTC', theme: 'light', style: '1', locale: 'en', autosize: true,
+            allow_symbol_change: true, hide_side_toolbar: false, backgroundColor: '#fffbf8', gridColor: 'rgba(236, 220, 207, 0.5)',
+        });
+    };
+    s.onerror = () => { state.tvLoaded = false; $('tv-widget').innerHTML = '<div class="empty">TradingView could not be loaded.</div>'; };
+    document.head.appendChild(s);
+}
+
 // ---------------------------------------------------------------- controls
 
 function syncControls() {
+    document.querySelectorAll('[data-chart-mode]').forEach((b) => b.classList.toggle('active', b.dataset.chartMode === settings.chartMode));
     document.querySelectorAll('[data-tf]').forEach((b) => b.classList.toggle('active', b.dataset.tf === settings.tf));
+    const spotMode = settings.chartMode === 'spot';
+    $('spot-chart-wrap').hidden = !spotMode;
+    $('tv-widget').hidden = spotMode;
+    $('tf-group').hidden = !spotMode;
+    if (spotMode) updateCaption();
+    else $('chart-caption').textContent = 'TradingView chart, Capital.com BTC/USD feed (a broker price, may differ slightly from the OKX index in the header).';
 }
 
 function bindControls() {
+    document.querySelectorAll('[data-chart-mode]').forEach((b) => b.addEventListener('click', () => {
+        if (settings.chartMode === b.dataset.chartMode) return;
+        settings.chartMode = b.dataset.chartMode; saveSettings(); syncControls();
+        if (settings.chartMode === 'tradingview') loadTradingView();
+        else { refitCharts(); refreshCandles(); }
+    }));
     document.querySelectorAll('[data-tf]').forEach((b) => b.addEventListener('click', () => {
         if (settings.tf === b.dataset.tf) return;
         settings.tf = b.dataset.tf; saveSettings(); syncControls(); loadCandles();
@@ -199,6 +238,7 @@ async function startMarket() {
     bindControls();
     initChart();
     updateCaption();
+    if (settings.chartMode === 'tradingview') loadTradingView();
     every(SPOT_POLL_MS, pollSpot);
     await loadCandles();
     setInterval(() => { if (document.visibilityState === 'visible') refreshCandles(); }, CANDLE_REFRESH_MS);
