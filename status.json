@@ -1,1 +1,1 @@
-{"generated_utc":"2026-12-25 15:21","run_seconds":8.5,"run_id":"51806208799","jobs":{"news":{"ok":true,"info":"0 new articles, 66 stories, 0 summaries written, 0 queued","seconds":8.5},"probe":{"ok":true,"info":"skipped (fresh)","seconds":0.0}}}
+{"generated_utc":"2026-12-25 15:31","run_seconds":25.4,"run_id":"51807483708","jobs":{"news":{"ok":true,"info":"0 new articles, 66 stories, 0 summaries written, 0 queued; feeds failing: GN Regulation","seconds":25.4},"probe":{"ok":true,"info":"skipped (fresh)","seconds":0.0}}}
