@@ -55,9 +55,9 @@ function renderSpotHeader() {
     const chg = state.spot - state.open24h;
     const pct = state.open24h ? (chg / state.open24h) * 100 : 0;
     const el = $('hdr-change');
-    el.textContent = `${fmtSigned(chg, PRICE_DIGITS)} (${fmtSigned(pct)}%)`;
+    el.textContent = `${fmtSigned(chg, PRICE_DIGITS)} (${fmtSigned(pct)}%) 24h`;
     el.className = 'hdr-change ' + (chg >= 0 ? 'up' : 'down');
-    $('hdr-range').textContent = `24h H ${fmt(state.high24h, 0)} · L ${fmt(state.low24h, 0)}`;
+    $('hdr-range').textContent = `H ${fmt(state.high24h, 0)} · L ${fmt(state.low24h, 0)}`;
     const t = $('hdr-spot-time');
     t.classList.remove('down');
     t.textContent = `${utcTime(state.spotTs)}:${new Date(state.spotTs * 1000).toISOString().slice(17, 19)} UTC`;
