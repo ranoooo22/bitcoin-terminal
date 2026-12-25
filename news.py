@@ -422,6 +422,10 @@ def gemini_config(thinking):
     return types.GenerateContentConfig(response_mime_type="application/json", response_schema=summary_schema(), **extra)
 
 
+class GeminiAuthError(Exception):
+    pass
+
+
 def summarize_batch(client, batch, usage):
     texts = attach_article_texts(batch)
     prompt = PROMPT.format(clusters="\n\n".join(format_cluster_for_prompt(i, c, texts) for i, c in enumerate(batch)))
@@ -447,6 +451,8 @@ def summarize_batch(client, batch, usage):
             except Exception as ex:
                 msg = str(ex)
                 print(f"  Gemini {model} ({'thinking low' if thinking else 'no thinking config'}) failed: {msg[:200]}")
+                if "UNAUTHENTICATED" in msg or "PERMISSION_DENIED" in msg or "API key" in msg:
+                    raise GeminiAuthError(msg[:200]) from ex  # the key is wrong: no other model or batch can work
                 if not (thinking and ("INVALID_ARGUMENT" in msg or "thinking" in msg.lower())):
                     break  # not a problem with the thinking setting: go to the next model
     return {}
@@ -454,7 +460,7 @@ def summarize_batch(client, batch, usage):
 
 def summarize_pending(clusters):
     pending = sorted((c for c in clusters if c["needs_summary"]), key=lambda c: -c["last_ts"])
-    api_key = os.environ.get("GEMINI_API_KEY")
+    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()  # a pasted secret may carry a stray space or newline
     if not api_key:
         print("GEMINI_API_KEY missing: summaries skipped")
         return {"written": 0, "queued": len(pending), "note": "GEMINI_API_KEY missing"}
@@ -468,7 +474,11 @@ def summarize_pending(clusters):
             print(f"Summaries: time budget of {SUMMARY_BUDGET_S} s used up, the rest waits for the next run")
             break
         batch = pending[b * BATCH_SIZE:(b + 1) * BATCH_SIZE]
-        results = summarize_batch(client, batch, usage)
+        try:
+            results = summarize_batch(client, batch, usage)
+        except GeminiAuthError as ex:
+            print(f"Summaries stopped: Gemini rejected the API key ({ex})")
+            return {"written": 0, "queued": len(pending), "note": "Gemini rejected GEMINI_API_KEY (check the repository secret)"}
         for i, c in enumerate(batch):
             if i in results:
                 c["summary"] = results[i]
