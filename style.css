@@ -62,9 +62,53 @@ a { color: var(--text); }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; min-width: 0; box-shadow: var(--shadow); }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.panel-title { font-size: 0.98rem; font-weight: 650; color: var(--text); letter-spacing: -0.005em; }
+.panel-src { font-weight: 450; color: var(--muted); font-size: 0.84rem; margin-left: 4px; }
+.note { color: var(--muted); font-size: 0.8rem; line-height: 1.5; margin: 12px 0 0; }
 .caption { color: var(--muted); font-size: 0.8rem; margin-top: 10px; }
 
+/* chart left, data panels right (one column below 1100px) */
+.market-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.side-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+.data-table th { text-align: left; color: var(--muted); font-size: 0.76rem; font-weight: 550; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.data-table th.num { text-align: right; }
+.data-table td { padding: 7px 8px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.data-table tr:last-child td { border-bottom: 0; }
+.derivs-panel .data-table td { white-space: normal; vertical-align: top; }
+.derivs-panel .data-table td.num { white-space: nowrap; }
+.data-table .sub { color: var(--muted); font-size: 0.76rem; margin-top: 2px; line-height: 1.4; }
+
+/* small charts below the price chart */
+.panes:empty { display: none; }
+.pane { border-top: 1px solid var(--line-soft); margin-top: 14px; padding-top: 10px; }
+.pane-head { display: flex; align-items: baseline; gap: 8px; }
+.pane-title { font-size: 0.88rem; font-weight: 600; color: var(--text); }
+.pane-src { font-size: 0.76rem; color: var(--muted); }
+.pane-close { margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 1.15rem; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.pane-close:hover { color: var(--text); background: var(--panel-2); }
+.pane-summary { font-size: 0.84rem; color: var(--text-2); margin: 2px 0 6px; }
+.pane-chart { height: 130px; }
+.pane-legend { font-size: 0.74rem; color: var(--muted); }
+
+/* Layers menu: side panel on desktop, bottom sheet on phones */
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(70, 40, 20, 0.22); z-index: 300; }
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; width: 390px; max-width: 100%; overflow-y: auto; z-index: 310;
+    background: var(--panel); border-left: 1px solid var(--line); padding: 0 20px 28px; box-shadow: -10px 0 30px rgba(90, 55, 25, 0.1); }
+.sheet-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 16px 0 12px;
+    background: var(--panel); font-size: 1.05rem; font-weight: 650; color: var(--text); border-bottom: 1px solid var(--line-soft); }
+.sheet-done { background: var(--text); color: var(--panel); border: 0; border-radius: 999px; padding: 6px 16px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.sheet-section { margin: 20px 0 4px; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.opt-row { display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.opt-row input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; }
+.opt-row span { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.opt-row b { font-size: 0.92rem; font-weight: 600; }
+.opt-row small { font-size: 0.8rem; color: var(--text-2); line-height: 1.45; }
+body.sheet-open { overflow: hidden; }
+
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.toolbar-actions { display: flex; gap: 8px; margin-left: auto; }
 .seg { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 3px; }
 .seg button { background: none; border: 0; padding: 5px 12px; border-radius: 999px; cursor: pointer; font-size: 0.84rem; font-weight: 550; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .seg button:hover { color: var(--text); }
@@ -80,6 +124,8 @@ a { color: var(--text); }
 .tool-btn { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer;
     font-size: 0.85rem; font-weight: 550; color: var(--text); }
 .tool-btn:hover { border-color: var(--accent-line); background: var(--inset); }
+.tool-btn .count { display: inline-block; min-width: 18px; margin-left: 5px; padding: 0 6px; border-radius: 9px; background: var(--accent-soft);
+    color: var(--accent-text); font-size: 0.74rem; font-weight: 650; text-align: center; }
 .filter-toggle { display: none; }
 .filter-toggle.active { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-text); font-weight: 600; }
 select, input[type="search"] { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 7px 10px; font-size: 0.86rem; outline: none; }
@@ -135,6 +181,10 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 .footer { max-width: 1400px; margin: 0 auto; padding: 0 20px 28px; color: var(--muted); font-size: 0.78rem; display: flex; flex-direction: column; gap: 4px; }
 
+@media (max-width: 1100px) {
+    .market-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* ---------- phone */
 @media (max-width: 680px) {
     body { font-size: 14.5px; }
@@ -153,6 +203,11 @@ input[type="checkbox"] { accent-color: var(--accent); }
     .toolbar { gap: 8px; }
     .toolbar .seg { overflow-x: auto; max-width: 100%; }
     .seg button { padding: 8px 12px; white-space: nowrap; }
+    .toolbar-actions { margin-left: 0; width: 100%; }
+    .tool-btn { flex: 1; padding: 10px 12px; font-size: 0.88rem; }
+    /* menus slide up from the bottom */
+    .sheet { top: auto; left: 0; right: 0; width: 100%; max-height: 82vh; border-left: 0; border-top: 1px solid var(--line);
+        border-radius: 16px 16px 0 0; padding-bottom: calc(24px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 30px rgba(90, 55, 25, 0.12); }
     .pin-btn, .link-btn, .chip { padding: 8px 12px; }
     /* header in one line: name, price, change; the price-feed error stays visible */
     .spot-label, .spot-meta { display: none; }

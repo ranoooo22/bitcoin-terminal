@@ -1,6 +1,7 @@
 """Entry point of the update workflow (python -u aggregator.py).
 
-Runs the news pipeline (news.py -> data.json), then the market data jobs in extras.py, then
+Runs the derivatives job (derivs.py -> derivs.json), the news pipeline (news.py -> data.json), then
+the market data jobs in extras.py, then
 writes status.json: when this run finished and which jobs worked, so the page can show how
 fresh the backend data is.
 
@@ -12,6 +13,7 @@ import os
 import time
 from datetime import datetime, timezone
 
+import derivs
 import extras
 import news
 
@@ -21,7 +23,9 @@ FAILED_MARKER = ".failed_jobs"
 
 def main():
     started = time.time()
-    results = {"news": extras.run_job(news.update_news)}
+    # derivatives first: quick, and the liquidation pages should be read as soon as possible
+    results = {"derivs": extras.run_job(derivs.update_derivs)}
+    results["news"] = extras.run_job(news.update_news)
     results.update(extras.run_all())
     failed = [name for name, r in results.items() if not r["ok"]]
 

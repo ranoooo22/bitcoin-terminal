@@ -21,7 +21,10 @@ const CANDLE_REFRESH_MS = 60 * 1000;
 const PRICE_DIGITS = 1;           // the OKX BTC-USD index has one decimal
 const TV_SYMBOL = 'CAPITALCOM:BTCUSD';
 
+const DEFAULT_PANES = { flow: false, oi: false, funding: false, ls: false, liq: false };
 const settings = Object.assign({ tf: '15m', chartMode: 'spot' }, store.get('bt_market_settings', {}));
+settings.panes = Object.assign({ ...DEFAULT_PANES }, settings.panes || {});
+Object.keys(settings.panes).forEach((k) => { if (!(k in DEFAULT_PANES)) delete settings.panes[k]; });
 if (!TIMEFRAMES[settings.tf]) settings.tf = '15m';
 if (!['spot', 'tradingview'].includes(settings.chartMode)) settings.chartMode = 'spot';
 function saveSettings() { store.set('bt_market_settings', settings); }

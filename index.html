@@ -37,8 +37,12 @@
                     <button data-tf="1m">1m</button><button data-tf="5m">5m</button><button data-tf="15m">15m</button>
                     <button data-tf="1H">1H</button><button data-tf="4H">4H</button><button data-tf="1D">1D</button>
                 </div>
+                <div class="toolbar-actions">
+                    <button class="tool-btn" id="open-layers" aria-haspopup="dialog">Layers <span class="count">–</span></button>
+                </div>
             </div>
 
+            <div class="market-grid">
             <div class="panel chart-panel">
                 <div id="spot-chart-wrap" class="chart-wrap">
                     <div id="spot-chart"></div>
@@ -46,6 +50,31 @@
                 </div>
                 <div id="tv-widget" class="chart-wrap" hidden></div>
                 <div class="caption" id="chart-caption"></div>
+                <div class="panes" id="panes"></div>
+            </div>
+
+            <div class="side-col">
+                <div class="panel derivs-panel">
+                    <div class="panel-head">
+                        <span class="panel-title">Derivatives <span class="panel-src">OKX BTC-USDT perp</span></span>
+                    </div>
+                    <table class="data-table"><tbody id="derivs-table"><tr><td class="muted">Loading…</td></tr></tbody></table>
+                    <div class="caption" id="derivs-asof"></div>
+                    <p class="note">Raw numbers from one exchange (OKX); Binance and Bybit block the servers this site's data comes from.
+                        Taker volume: market orders, i.e. the side that crossed the spread. Liquidations: positions OKX force-closed,
+                        valued at their bankruptcy price.</p>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <span class="panel-title">Largest liquidations <span class="panel-src">24 h · OKX BTC-USDT perp</span></span>
+                    </div>
+                    <table class="data-table">
+                        <thead><tr><th>UTC</th><th>Position</th><th class="num">BTC</th><th class="num">USD</th><th class="num">Price</th></tr></thead>
+                        <tbody id="liq-largest"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
             </div>
         </section>
 
@@ -94,6 +123,23 @@
         </section>
     </main>
 
+    <!-- Layers menu (side panel on desktop, sheet from the bottom on phones) -->
+    <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+    <div class="sheet" id="layers-sheet" role="dialog" aria-label="Chart layers" hidden>
+        <div class="sheet-head"><span>What to show</span><button class="sheet-done" data-close>Done</button></div>
+        <div class="sheet-section">Charts below the price chart (OKX BTC-USDT perp)</div>
+        <label class="opt-row"><input type="checkbox" data-pane="flow">
+            <span><b>Taker buy vs sell</b><small>Market buy minus market sell volume per hour, and its running total over 7 days.</small></span></label>
+        <label class="opt-row"><input type="checkbox" data-pane="oi">
+            <span><b>Open interest</b><small>Open contracts in BTC, hourly, 7 days.</small></span></label>
+        <label class="opt-row"><input type="checkbox" data-pane="funding">
+            <span><b>Funding rate</b><small>Settled rate every 8 hours, 30 days.</small></span></label>
+        <label class="opt-row"><input type="checkbox" data-pane="ls">
+            <span><b>Long/short ratio</b><small>Accounts long vs short, and the top 5% of traders' positions, hourly, 7 days.</small></span></label>
+        <label class="opt-row"><input type="checkbox" data-pane="liq">
+            <span><b>Liquidations</b><small>Force-closed longs and shorts per hour, in USD, 7 days.</small></span></label>
+    </div>
+
     <footer class="footer">
         <div>Times in UTC. Raw market data only: no signals, forecasts or recommendations.
             News summaries are written by an AI from the linked articles and contain no market commentary; check the sources for anything important.</div>
@@ -102,6 +148,9 @@
 
     <script src="js/util.js"></script>
     <script src="js/market.js"></script>
+    <script src="js/derivs.js"></script>
+    <script src="js/panes.js"></script>
+    <script src="js/layers.js"></script>
     <script src="js/news.js"></script>
     <script src="js/status.js"></script>
     <script>
@@ -116,6 +165,8 @@
             document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
             show(store.get('bt_tab', 'market'));
             startMarket();
+            startLayers();
+            startDerivs();
             startNews();
             startStatus();
         })();
