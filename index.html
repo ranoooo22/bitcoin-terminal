@@ -39,6 +39,7 @@
                 </div>
                 <div class="toolbar-actions">
                     <button class="tool-btn" id="open-layers" aria-haspopup="dialog">Layers <span class="count">–</span></button>
+                    <button class="tool-btn" id="open-settings" aria-haspopup="dialog">Settings</button>
                 </div>
             </div>
 
@@ -46,6 +47,7 @@
             <div class="panel chart-panel">
                 <div id="spot-chart-wrap" class="chart-wrap">
                     <div id="spot-chart"></div>
+                    <canvas id="chart-overlay"></canvas>
                     <div id="chart-status" class="chart-status"></div>
                 </div>
                 <div id="tv-widget" class="chart-wrap" hidden></div>
@@ -54,6 +56,52 @@
             </div>
 
             <div class="side-col">
+                <div class="panel zones-panel">
+                    <div class="panel-head">
+                        <span class="panel-title">Order book zones <span class="panel-src">OKX + Hyperliquid</span></span>
+                    </div>
+                    <div class="zones-meta"><span id="zones-sub"></span><span id="zones-asof"></span></div>
+                    <div id="zones-list"><div class="empty">Loading…</div></div>
+                    <p class="note">BTC in resting limit orders per zone, live every 10 s: the 3 largest zones above and below the price.
+                        OKX books reach about ±1.5% (perp) and ±2.5% (spot); Hyperliquid's comes in $100 steps to about ±4%.
+                        Orders can be cancelled at any time, and stop orders and liquidations are not in the book.
+                        The books are priced in USDT or USDC, the chart in USD (index): the gap is usually a few dollars.</p>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <span class="panel-title">Walls <span class="panel-src">OKX, live</span></span>
+                    </div>
+                    <div class="zones-meta"><span id="walls-sub"></span></div>
+                    <table class="data-table">
+                        <thead><tr><th>Side</th><th class="num">Price</th><th class="num">BTC</th><th class="num">Dist.</th><th class="num">Age</th></tr></thead>
+                        <tbody id="walls-list"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+                    </table>
+                    <div class="sheet-section">When walls vanished</div>
+                    <ul class="wall-events" id="wall-events"></ul>
+                    <p class="note">Followed while this page is open (≥ means the wall was already there when the page opened).
+                        A wall that reappears nearby with a similar size counts as moved, not gone; "follows price" means it moved
+                        at least 3 times, as market makers' quotes kept at a fixed distance from the price do.
+                        "Price reached it": the price got to the wall before it vanished (traded against or filled).
+                        "Pulled": it was removed before the price got there.</p>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <span class="panel-title">Liquidation levels <span class="panel-src">Hyperliquid, public positions</span></span>
+                    </div>
+                    <div class="zones-meta"><span id="hl-sub"></span></div>
+                    <div id="hl-list"><div class="empty">Loading…</div></div>
+                    <div class="sheet-section">Largest positions liquidated within 5% of the price</div>
+                    <table class="data-table">
+                        <thead><tr><th>Side</th><th class="num">BTC</th><th class="num">Entry</th><th class="num">Liq.</th><th class="num">Dist.</th></tr></thead>
+                        <tbody id="hl-near"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+                    </table>
+                    <p class="note">Exact liquidation prices that Hyperliquid reports for public BTC positions, summed per zone; no model.
+                        Only wallets seen trading BTC are known, so the share of Hyperliquid's open interest covered is shown above.
+                        Positions on OKX, Binance and other exchanges are not public. Cross-margin levels move as traders add or withdraw margin.</p>
+                </div>
+
                 <div class="panel derivs-panel">
                     <div class="panel-head">
                         <span class="panel-title">Derivatives <span class="panel-src">OKX BTC-USDT perp</span></span>
@@ -127,6 +175,21 @@
     <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
     <div class="sheet" id="layers-sheet" role="dialog" aria-label="Chart layers" hidden>
         <div class="sheet-head"><span>What to show</span><button class="sheet-done" data-close>Done</button></div>
+        <div class="sheet-presets">
+            <span class="sheet-label">Quick choice</span>
+            <div class="seg">
+                <button data-preset="clean">Price only</button>
+                <button data-preset="book">Order book</button>
+                <button data-preset="all">Everything</button>
+            </div>
+        </div>
+        <div class="sheet-section">On the price chart</div>
+        <label class="opt-row"><input type="checkbox" data-layer="zones">
+            <span><b>Order book zones</b><small>Bands at the 3 zones with the most resting limit orders above and below the price (OKX perp and spot, Hyperliquid).</small></span></label>
+        <label class="opt-row"><input type="checkbox" data-layer="walls">
+            <span><b>Walls</b><small>Dotted lines at the largest single OKX price levels, with how long they have stood.</small></span></label>
+        <label class="opt-row"><input type="checkbox" data-layer="hlLiq">
+            <span><b>Hyperliquid liquidation levels</b><small>Violet bands on the right: where public Hyperliquid BTC positions get liquidated.</small></span></label>
         <div class="sheet-section">Charts below the price chart (OKX BTC-USDT perp)</div>
         <label class="opt-row"><input type="checkbox" data-pane="flow">
             <span><b>Taker buy vs sell</b><small>Market buy minus market sell volume per hour, and its running total over 7 days.</small></span></label>
@@ -140,6 +203,22 @@
             <span><b>Liquidations</b><small>Force-closed longs and shorts per hour, in USD, 7 days.</small></span></label>
     </div>
 
+    <div class="sheet" id="settings-sheet" role="dialog" aria-label="Chart settings" hidden>
+        <div class="sheet-head"><span>Settings</span><button class="sheet-done" data-close>Done</button></div>
+        <div class="sheet-section">Order book zones and liquidation levels</div>
+        <label class="opt-row select"><span><b>Zone size</b><small>Price width of one zone (order book and Hyperliquid liquidation levels).</small></span>
+            <select id="opt-zone-width"><option value="100">$100</option><option value="250">$250</option><option value="500">$500</option></select></label>
+        <label class="opt-row select"><span><b>Order book range</b><small>How far from the price the order book is read.</small></span>
+            <select id="opt-zone-range"><option value="1">±1%</option><option value="1.5">±1.5%</option><option value="2.5">±2.5%</option></select></label>
+        <div class="sheet-section">Order books included in the zones</div>
+        <label class="opt-row"><input type="checkbox" data-venue="perp"><span><b>OKX BTC-USDT perp</b><small>Full book, about ±1.5%.</small></span></label>
+        <label class="opt-row"><input type="checkbox" data-venue="spot"><span><b>OKX BTC-USDT spot</b><small>Full book, about ±2.5%.</small></span></label>
+        <label class="opt-row"><input type="checkbox" data-venue="hl"><span><b>Hyperliquid BTC perp</b><small>$100 steps, about ±4%.</small></span></label>
+        <div class="sheet-section">Walls</div>
+        <label class="opt-row select"><span><b>Minimum size</b><small>A single OKX price level with at least this much BTC counts as a wall.</small></span>
+            <select id="opt-wall-min"><option value="10">10 BTC</option><option value="20">20 BTC</option><option value="50">50 BTC</option></select></label>
+    </div>
+
     <footer class="footer">
         <div>Times in UTC. Raw market data only: no signals, forecasts or recommendations.
             News summaries are written by an AI from the linked articles and contain no market commentary; check the sources for anything important.</div>
@@ -149,6 +228,8 @@
     <script src="js/util.js"></script>
     <script src="js/market.js"></script>
     <script src="js/derivs.js"></script>
+    <script src="js/book.js"></script>
+    <script src="js/hlliq.js"></script>
     <script src="js/panes.js"></script>
     <script src="js/layers.js"></script>
     <script src="js/news.js"></script>
@@ -166,6 +247,8 @@
             show(store.get('bt_tab', 'market'));
             startMarket();
             startLayers();
+            startBook();
+            startHl();
             startDerivs();
             startNews();
             startStatus();

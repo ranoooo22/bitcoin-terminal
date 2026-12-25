@@ -9,7 +9,7 @@ const THEME = {
     up: '#3d8a5e', down: '#c4473a', accent: '#e3955a', info: '#5a7a99', violet: '#7a68a6',
 };
 // the same colours as "r, g, b" for rgba()
-const RGB = { up: '61, 138, 94', down: '196, 71, 58', accent: '227, 149, 90', info: '90, 122, 153' };
+const RGB = { up: '61, 138, 94', down: '196, 71, 58', accent: '227, 149, 90', info: '90, 122, 153', violet: '122, 104, 166' };
 const rgba = (name, alpha) => `rgba(${RGB[name]}, ${alpha})`;
 const chartLayout = (extra = {}) => ({ background: { type: 'solid', color: 'transparent' }, textColor: THEME.text, fontFamily: THEME.font, ...extra });
 const chartGrid = (vert = true) => ({ vertLines: vert ? { color: THEME.grid } : { visible: false }, horzLines: { color: THEME.grid } });

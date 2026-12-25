@@ -225,5 +225,8 @@ __marimo__/
 # marker written by aggregator.py when a data job failed (read by the workflow, never committed)
 .failed_jobs
 
+# Hyperliquid wallet list (kept in the Actions cache by the workflow, never committed)
+hl_wallets.json
+
 # embedding model downloaded by fastembed (cached by the workflow)
 .model_cache/

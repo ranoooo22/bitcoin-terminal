@@ -186,6 +186,61 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 
 /* ---------- phone */
+/* ---------- Stage 4: chart legend, order book zones, walls, Hyperliquid levels ---------- */
+:root { --up-soft: rgba(61, 138, 94, 0.1); --down-soft: rgba(196, 71, 58, 0.1); --violet: #7a68a6; --violet-soft: rgba(122, 104, 166, 0.1); }
+#chart-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.caption#chart-caption { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.lg { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.lg i { display: inline-block; width: 14px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+.lg-candle { background: linear-gradient(90deg, #3d8a5e 50%, #c4473a 50%); }
+.lg-zone-buy { background: rgba(61, 138, 94, 0.4); }
+.lg-zone-sell { background: rgba(196, 71, 58, 0.4); margin-left: -4px; }
+.lg-walls { height: 0 !important; border-top: 2px dotted #3d8a5e; }
+.lg-hl { background: rgba(122, 104, 166, 0.45); }
+
+.sheet-presets { padding: 14px 0 4px; }
+.sheet-presets .seg { display: flex; margin-top: 8px; }
+.sheet-presets .seg button { flex: 1; padding: 8px 6px; }
+.sheet-label { font-size: 0.8rem; color: var(--muted); }
+.opt-row.select { align-items: center; }
+.opt-row.select select { flex-shrink: 0; }
+
+.zones-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 0.78rem; color: var(--muted); margin: -4px 0 10px; }
+.zone { border: 1px solid var(--line-soft); border-left: 3px solid var(--line); border-radius: var(--radius-sm); padding: 9px 12px; margin-bottom: 8px; background: var(--inset); }
+.zone-buy { border-left-color: #3d8a5e; }
+.zone-sell { border-left-color: #c4473a; }
+.zone-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 7px; }
+.zone-price { font-weight: 650; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.zone-dist { font-weight: 550; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.zone-total { margin-left: auto; font-weight: 600; font-size: 0.86rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zone-total .muted { font-weight: 450; font-size: 0.78rem; }
+.zone-tag.buy { color: var(--up); background: var(--up-soft); }
+.zone-tag.sell { color: var(--down); background: var(--down-soft); }
+.zone-bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line-soft); }
+.zone-bar > span { display: block; height: 100%; }
+.zone-split { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font-size: 0.76rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.vsplit i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.zone-note { margin-top: 4px; font-size: 0.74rem; color: var(--muted); }
+.zone-spot { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.8rem; color: var(--accent-text); margin: 6px 0 12px; font-variant-numeric: tabular-nums; }
+.zone-spot::before, .zone-spot::after { content: ""; flex: 1; border-top: 1px solid var(--accent-line); }
+
+.wall-events { list-style: none; margin: 4px 0 0; padding: 0; font-size: 0.8rem; }
+.wall-events li { display: flex; flex-wrap: wrap; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-variant-numeric: tabular-nums; }
+.wall-events li:last-child { border-bottom: 0; }
+.wall-events b { font-weight: 600; color: var(--text-2); }
+.wall-events b.ev-pulled { color: var(--accent-text); }
+
+.hl-row { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.hl-row .badge { justify-self: start; }
+.hl-row .zone-total { grid-column: 1 / -1; margin-left: 0; display: flex; justify-content: space-between; }
+.hl-row .zone-bar { grid-column: 1 / -1; }
+#hl-sub b { color: var(--violet); }
+.side-col .data-table td { vertical-align: top; }
+@media (max-width: 400px) {
+    .side-col .data-table th, .side-col .data-table td { padding-left: 4px; padding-right: 4px; }
+    #liq-largest td:first-child { white-space: normal; }
+}
+
 @media (max-width: 680px) {
     body { font-size: 14.5px; }
     .topbar-inner { gap: 10px; padding: 9px 16px; }
