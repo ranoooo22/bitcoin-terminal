@@ -1,0 +1,206 @@
+'use strict';
+
+/*
+ * Market tab: live BTC/USD price and the main chart.
+ *  - Price & candles: OKX BTC-USD index (composite of spot exchange prices), live in the browser.
+ *  - Candles load newest first; older pages follow one by one, so the chart shows at once and the
+ *    browser never fires many requests together.
+ */
+
+const OKX = 'https://www.okx.com/api/v5';
+const SPOT_INST = 'BTC-USD';
+
+const TIMEFRAMES = { '1m': '1m', '5m': '5m', '15m': '15m', '1H': '1H', '4H': '4H', '1D': '1Dutc' };
+const TF_SECONDS = { '1m': 60, '5m': 300, '15m': 900, '1H': 3600, '4H': 14400, '1D': 86400 };
+const HISTORY_PAGES = 4;          // older pages of 100 candles loaded after the first one (500 candles)
+const HISTORY_PAGE_GAP_MS = 250;  // pause between them (OKX: 10 requests / 2 s for this endpoint)
+
+const SPOT_POLL_MS = 2000;
+const CANDLE_REFRESH_MS = 60 * 1000;
+const PRICE_DIGITS = 1;           // the OKX BTC-USD index has one decimal
+
+const settings = Object.assign({ tf: '15m' }, store.get('bt_market_settings', {}));
+if (!TIMEFRAMES[settings.tf]) settings.tf = '15m';
+function saveSettings() { store.set('bt_market_settings', settings); }
+
+const state = {
+    spot: null, open24h: null, high24h: null, low24h: null, spotTs: 0,
+    candles: [], chart: null, series: null,
+    loadGen: 0,                   // bumped on every full reload; a stale history load stops itself
+    candlesTs: 0,                 // when the candles were last refreshed (s)
+};
+
+// ---------------------------------------------------------------- spot
+
+async function pollSpot() {
+    try {
+        const j = await getJSON(`${OKX}/market/index-tickers?instId=${SPOT_INST}`);
+        const t = j.data && j.data[0];
+        if (!t) throw new Error('no data');
+        state.spot = Number(t.idxPx);
+        state.open24h = Number(t.open24h);
+        state.high24h = Number(t.high24h);
+        state.low24h = Number(t.low24h);
+        state.spotTs = Number(t.ts) / 1000;
+        renderSpotHeader();
+        applySpotToCandles();
+    } catch (e) {
+        $('hdr-spot-time').textContent = `price feed: ${e.message}`;
+        $('hdr-spot-time').classList.add('down');
+    }
+}
+
+function renderSpotHeader() {
+    $('hdr-spot').textContent = fmt(state.spot, PRICE_DIGITS);
+    const chg = state.spot - state.open24h;
+    const pct = state.open24h ? (chg / state.open24h) * 100 : 0;
+    const el = $('hdr-change');
+    el.textContent = `${fmtSigned(chg, PRICE_DIGITS)} (${fmtSigned(pct)}%)`;
+    el.className = 'hdr-change ' + (chg >= 0 ? 'up' : 'down');
+    $('hdr-range').textContent = `24h H ${fmt(state.high24h, 0)} · L ${fmt(state.low24h, 0)}`;
+    const t = $('hdr-spot-time');
+    t.classList.remove('down');
+    t.textContent = `${utcTime(state.spotTs)}:${new Date(state.spotTs * 1000).toISOString().slice(17, 19)} UTC`;
+    document.title = `${fmt(state.spot, 0)} · BTC Terminal`;
+}
+
+// ---------------------------------------------------------------- candles
+
+const toCandle = (r) => ({ time: Math.floor(Number(r[0]) / 1000), open: +r[1], high: +r[2], low: +r[3], close: +r[4] });
+
+function mergeCandles(rows) {
+    const byTime = new Map(state.candles.map((c) => [c.time, c]));
+    rows.forEach((r) => { const c = toCandle(r); byTime.set(c.time, c); });
+    state.candles = [...byTime.values()].sort((a, b) => a.time - b.time);
+}
+
+// setData without jumping: keep the time range the user is looking at
+function setSeriesData() {
+    if (!state.series) return;
+    const ts = state.chart.timeScale();
+    const range = state.candles.length ? ts.getVisibleRange() : null;
+    state.series.setData(state.candles);
+    if (range) { try { ts.setVisibleRange(range); } catch (e) { /* ignore */ } }
+}
+
+function setChartStatus(text) { $('chart-status').textContent = text; }
+
+// Full reload (start, timeframe change): newest page, then older pages one at a time.
+async function loadCandles() {
+    const gen = ++state.loadGen;
+    const bar = TIMEFRAMES[settings.tf];
+    state.candles = [];
+    setChartStatus('Loading candles…');
+    try {
+        const rows = (await getJSONRetry(`${OKX}/market/index-candles?instId=${SPOT_INST}&bar=${bar}&limit=100`)).data || [];
+        if (gen !== state.loadGen) return;
+        mergeCandles(rows);
+        state.series.setData(state.candles);
+        state.chart.timeScale().fitContent();
+        state.candlesTs = Date.now() / 1000;
+        setChartStatus('');
+        applySpotToCandles();
+    } catch (e) {
+        if (gen === state.loadGen) setChartStatus(`Candles unavailable (${e.message}). Retrying in 60 s.`);
+        return;
+    }
+    for (let i = 0; i < HISTORY_PAGES; i++) {
+        await sleep(HISTORY_PAGE_GAP_MS);
+        if (gen !== state.loadGen || !state.candles.length) return;
+        const oldestMs = state.candles[0].time * 1000;
+        try {
+            const more = (await getJSONRetry(`${OKX}/market/history-index-candles?instId=${SPOT_INST}&bar=${bar}&limit=100&after=${oldestMs}`)).data || [];
+            if (gen !== state.loadGen || !more.length) return;
+            mergeCandles(more);
+            setSeriesData();
+        } catch (e) {
+            return; // older history is optional; the newest candles are shown
+        }
+    }
+    updateCaption();
+}
+
+// Periodic refresh: only the newest page, merged in (a failed full load is retried instead).
+async function refreshCandles() {
+    if (!state.candles.length) return loadCandles();
+    const gen = state.loadGen;
+    try {
+        const rows = (await getJSON(`${OKX}/market/index-candles?instId=${SPOT_INST}&bar=${TIMEFRAMES[settings.tf]}&limit=100`)).data || [];
+        if (gen !== state.loadGen) return;
+        mergeCandles(rows);
+        setSeriesData();
+        state.candlesTs = Date.now() / 1000;
+        updateCaption();
+    } catch (e) { /* keep what is shown; the next refresh tries again */ }
+}
+
+function applySpotToCandles() {
+    if (!state.series || !state.candles.length || !state.spot) return;
+    const secs = TF_SECONDS[settings.tf];
+    const barTime = Math.floor(state.spotTs / secs) * secs;
+    const last = state.candles[state.candles.length - 1];
+    if (barTime > last.time) {
+        const bar = { time: barTime, open: state.spot, high: state.spot, low: state.spot, close: state.spot };
+        state.candles.push(bar);
+        state.series.update(bar);
+    } else if (barTime === last.time) {
+        last.close = state.spot;
+        last.high = Math.max(last.high, state.spot);
+        last.low = Math.min(last.low, state.spot);
+        state.series.update(last);
+    }
+}
+
+function updateCaption() {
+    const n = state.candles.length;
+    const from = n ? utcTime(state.candles[0].time, true) : '–';
+    $('chart-caption').textContent =
+        `OKX BTC/USD index (composite of spot exchange prices), ${settings.tf} candles, ${n} bars from ${from} UTC. ` +
+        `Last candle refresh ${state.candlesTs ? utcTime(state.candlesTs) : '–'} UTC; the latest bar follows the live index every 2 s.`;
+}
+
+// ---------------------------------------------------------------- chart
+
+function initChart() {
+    state.chart = LightweightCharts.createChart($('spot-chart'), {
+        autoSize: true,
+        layout: chartLayout(),
+        grid: chartGrid(),
+        timeScale: { timeVisible: true, secondsVisible: false, borderColor: THEME.border, rightOffset: 6 },
+        rightPriceScale: { borderColor: THEME.border },
+        crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+        localization: { priceFormatter: (p) => fmt(p, PRICE_DIGITS), timeFormatter: (t) => `${utcTime(t, true)} UTC` },
+    });
+    state.series = state.chart.addCandlestickSeries({
+        upColor: THEME.up, downColor: THEME.down, borderVisible: false,
+        wickUpColor: THEME.up, wickDownColor: THEME.down,
+        priceFormat: { type: 'price', precision: PRICE_DIGITS, minMove: 0.1 },
+    });
+    registerFitOnShow(state.chart);
+}
+
+// ---------------------------------------------------------------- controls
+
+function syncControls() {
+    document.querySelectorAll('[data-tf]').forEach((b) => b.classList.toggle('active', b.dataset.tf === settings.tf));
+}
+
+function bindControls() {
+    document.querySelectorAll('[data-tf]').forEach((b) => b.addEventListener('click', () => {
+        if (settings.tf === b.dataset.tf) return;
+        settings.tf = b.dataset.tf; saveSettings(); syncControls(); loadCandles();
+    }));
+}
+
+// ---------------------------------------------------------------- start
+
+async function startMarket() {
+    syncControls();
+    bindControls();
+    initChart();
+    updateCaption();
+    every(SPOT_POLL_MS, pollSpot);
+    await loadCandles();
+    setInterval(() => { if (document.visibilityState === 'visible') refreshCandles(); }, CANDLE_REFRESH_MS);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshCandles(); });
+}

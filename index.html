@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>BTC Terminal</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">BTC Terminal</span></div>
+            <div class="spot-block" title="OKX BTC/USD index: composite of spot exchange prices">
+                <span class="spot-label">BTC/USD</span>
+                <span class="spot-price" id="hdr-spot">–</span>
+                <span class="hdr-change" id="hdr-change" title="Change vs. the index 24 hours ago"></span>
+                <span class="spot-meta" id="hdr-range"></span>
+                <span class="spot-meta" id="hdr-spot-time"></span>
+            </div>
+            <nav class="tabs">
+                <button class="tab active" data-tab="market">Market</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="page">
+        <!-- MARKET -->
+        <section id="tab-market" class="tab-panel active">
+            <div class="toolbar">
+                <div class="seg" id="tf-group">
+                    <button data-tf="1m">1m</button><button data-tf="5m">5m</button><button data-tf="15m">15m</button>
+                    <button data-tf="1H">1H</button><button data-tf="4H">4H</button><button data-tf="1D">1D</button>
+                </div>
+            </div>
+
+            <div class="panel chart-panel">
+                <div id="spot-chart-wrap" class="chart-wrap">
+                    <div id="spot-chart"></div>
+                    <div id="chart-status" class="chart-status"></div>
+                </div>
+                <div class="caption" id="chart-caption"></div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div>Times in UTC. Raw market data only: no signals, forecasts or recommendations.</div>
+        <div id="backend-status" class="muted"></div>
+    </footer>
+
+    <script src="js/util.js"></script>
+    <script src="js/market.js"></script>
+    <script src="js/status.js"></script>
+    <script>
+        (function () {
+            const show = (tab) => {
+                if (!document.getElementById(`tab-${tab}`)) tab = 'market';
+                document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+                document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
+                store.set('bt_tab', tab);
+                refitCharts();
+            };
+            document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+            show(store.get('bt_tab', 'market'));
+            startMarket();
+            startStatus();
+        })();
+    </script>
+</body>
+</html>

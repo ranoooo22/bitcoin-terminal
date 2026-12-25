@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# marker written by aggregator.py when a data job failed (read by the workflow, never committed)
+.failed_jobs
