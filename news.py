@@ -127,7 +127,8 @@ ALTCOIN_RE = re.compile(
     r"|world liberty|wlfi|trump coin|\$trump|defi|dex|token(?:s)? (?:launch|unlock|sale))\b", re.IGNORECASE)
 BTC_CORE_RE = re.compile(
     r"\b(?:bitcoin|btc|crypto market|stablecoins?|tether|usdt|usdc|circle|sec|cftc|congress|senate|regulat\w*|laws?|bills?"
-    r"|bans?|tax\w*|fed|federal reserve|hack\w*|exploit\w*|stolen|sanction\w*|exchanges?|banks?)\b", re.IGNORECASE)
+    r"|bans?|tax\w*|fed|federal reserve|hack\w*|exploit\w*|stole\w*|theft|thie\w*|drain\w*|breach\w*|attack\w*"
+    r"|scam\w*|fraud\w*|laundering|sanction\w*|exchanges?|banks?)\b", re.IGNORECASE)
 
 CRYPTO_RE = re.compile(r"\b(?:crypto\w*|bitcoin|btc|digital assets?|stablecoins?|tokeni[sz]\w*|blockchain|coinbase"
                        r"|tether|circle|binance|saylor|microstrategy|miners?|etfs?|genius act|clarity act)\b", re.IGNORECASE)
@@ -342,9 +343,11 @@ Rules:
   "Other": everything else that is on topic.
 - on_topic: true for news a bitcoin trader follows: bitcoin itself, the crypto market as a whole, everything
   in the topics above, and major macro and market events that the articles link to bitcoin or crypto.
+  true for every hack, exploit, theft, drain or scam involving crypto, of any size and on any platform
+  (exchanges, wallets, DeFi protocols, bridges, other coins): topic "Exchanges & Security".
   false for: news only about other coins or tokens (altcoins such as ether, solana or XRP, their ETFs,
   memecoins, NFTs, DeFi protocols, token launches and airdrops), unless the story is mainly about regulation,
-  a stablecoin, or a hack, exploit or theft at a centralised exchange or of more than $50 million.
+  a stablecoin, or a hack, exploit, theft or scam.
   false for: price predictions and price targets, trading tips, sponsored content and paid press releases,
   opinion pieces, interviews and profiles without news, year-end reviews and lists, events and conferences,
   product reviews, and AI or tech news without a link to crypto.
