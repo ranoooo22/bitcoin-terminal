@@ -149,8 +149,11 @@ function renderCard(c, pinned) {
         s && s.on_topic === false ? '<span class="badge muted">Filtered: off-topic</span>' : '',
     ].join('');
 
-    // no summary yet: the publisher's own teaser, or nothing (never an invented text)
-    const summaryText = s ? s.summary : (arts[0].description || '');
+    // no summary yet: the publisher's own teaser, or nothing (never an invented text). A summary that only
+    // repeats the headline (headline-only sources) is not shown twice.
+    const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    let summaryText = s ? s.summary : (arts[0].description || '');
+    if (norm(summaryText) === norm(clusterHeadline(c)) || norm(summaryText) === norm(arts[0].title)) summaryText = '';
     const points = s && s.key_points && s.key_points.length
         ? `<ul class="points">${s.key_points.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>` : '';
     const sources = arts.map((a) => `

@@ -39,8 +39,8 @@ SUMMARY_BUDGET_S = 360      # no new Gemini batch after this many seconds in one
 # off-topic stories get re-judged. Bump SUMMARY_RULES when the summary or topic rules change and add
 # the topics the change is about to RESUMMARIZE_TOPICS: the next run rewrites only their stories of
 # the last 24 h. A bump missing there rewrites all on-topic stories of the last 12 h.
-RELEVANCE_RULES = 1
-SUMMARY_RULES = 1
+RELEVANCE_RULES = 2   # 2: Fed, rates and key-economy data on topic without a crypto link; tokenization off topic
+SUMMARY_RULES = 2     # 2: every sentence must carry a fact; topic tie-breaks (banks, tokenized securities)
 RESUMMARIZE_TOPICS = {}
 TEXT_ARTICLES_PER_STORY = 2  # article texts fetched per story being summarised
 TEXT_CHARS = 1500            # characters of article text given to Gemini per article
@@ -117,7 +117,9 @@ FILLER_RE = re.compile(
     r"|is it too late to buy|buy signal|best (?:crypto|altcoins?|coins?|tokens?) to|top \d+ (?:crypto|altcoins?|coins?|tokens?)"
     r"|next \d+x|\d+x (?:gem|potential|returns?)|presales?|airdrops?|meme ?coins?|how to (?:buy|trade|earn)"
     r"|millionaire|get rich|could (?:rally|soar|surge|double|triple|explode|hit|reach|skyrocket)"
-    r"|sponsored|press release|partner content|what happened in crypto today|morning minute)\b", re.IGNORECASE)
+    r"|sponsored|press release|partner content|what happened in crypto today|morning minute"
+    r"|video news|chart builder|podcast|webinar|newsletter)\b", re.IGNORECASE)
+MIN_TITLE_WORDS = 4  # shorter "titles" are section pages ("- CoinDesk", "Markets"), not articles
 
 # Headlines about other coins only. Dropped unless they also name bitcoin or a market-wide subject.
 ALTCOIN_RE = re.compile(
@@ -159,7 +161,7 @@ def clean_text(raw):
 
 def keep_article(kind, title, text):
     """Filter by feed kind. Gemini still judges relevance of everything kept here."""
-    if FILLER_RE.search(text):
+    if FILLER_RE.search(text) or len(title.split()) < MIN_TITLE_WORDS:
         return False
     if kind == "cftc":
         return bool(CRYPTO_RE.search(text))
@@ -316,6 +318,8 @@ Rules:
   facts from the article texts: numbers, names, dates, amounts, reasons given and consequences stated.
   Cut every filler word. Never describe the article or the publisher ("X published a report", "the article
   discusses", "reports highlight"); state the facts themselves. Do not repeat the headline's wording.
+  Every sentence must contain a specific fact from the input (a number, name, date, amount or stated cause);
+  delete any sentence that only adds general context (e.g. "The data follows previous releases").
   Where only headlines are available, write only what the headlines say, even if that is a single sentence.
   Never add facts that are not in the input.
 - key_points: up to 6 distinct facts, newest first, each starting with "[HH:MM UTC, Source] ".
@@ -334,20 +338,29 @@ Rules:
   jobs, GDP, PMIs, retail sales, consumer confidence and other economic data of the key economies, and their
   government budgets, debt and shutdowns.
   "Exchanges & Security": crypto exchanges and custodians (outages, insolvencies, listings policy, licences,
-  business news), hacks, exploits, thefts and scams.
+  business news), hacks, exploits, thefts and scams. A bank or broker starting crypto trading for its
+  customers is Corporate & Institutional, not this topic.
   "Mining & Network": bitcoin mining, miners, hashrate, difficulty, energy use, mining hardware, the Bitcoin
   protocol and software, fees, quantum-computing risk to Bitcoin.
   "Stablecoins": stablecoin issuers, supply, launches and business news (Tether, Circle, bank stablecoins).
-  "Corporate & Institutional": companies holding or buying bitcoin (e.g. Strategy), banks, asset managers and
-  payment firms entering or leaving bitcoin and crypto, earnings and deals of listed crypto companies.
+  "Corporate & Institutional": companies holding or buying bitcoin (e.g. Strategy), banks, brokers, asset
+  managers and payment firms entering or leaving bitcoin and crypto, earnings and deals of listed crypto companies.
+  Only exchange-traded products that hold bitcoin are "ETFs & Flows"; tokenized shares or funds are not.
   "Other": everything else that is on topic.
-- on_topic: true for news a bitcoin trader follows: bitcoin itself, the crypto market as a whole, everything
-  in the topics above, and major macro and market events that the articles link to bitcoin or crypto.
+- on_topic: true for news a bitcoin trader follows: bitcoin itself, the crypto market as a whole, and every
+  story that fits one of the topics above. "Fed & Rates" and "Inflation & Economic Data" stories about the key
+  economies are on topic even when the articles do not mention bitcoin or crypto (e.g. US Treasury yields
+  moving, a Bank of Japan official on rate hikes, US jobless claims, Japan's budget).
+  true also for major macro and market events that the articles link to bitcoin or crypto.
   true for every hack, exploit, theft, drain or scam involving crypto, of any size and on any platform
   (exchanges, wallets, DeFi protocols, bridges, other coins): topic "Exchanges & Security".
   false for: news only about other coins or tokens (altcoins such as ether, solana or XRP, their ETFs,
   memecoins, NFTs, DeFi protocols, token launches and airdrops), unless the story is mainly about regulation,
   a stablecoin, or a hack, exploit, theft or scam.
+  false for: tokenization of shares, bonds, funds or other real-world assets, unless it involves bitcoin or a
+  stablecoin, or is mainly about a regulator's decision on crypto.
+  false for: stories mainly about gold, oil, other commodities, single stocks or stock indices, unless they
+  are about a Fed or central bank decision or key-economy data.
   false for: price predictions and price targets, trading tips, sponsored content and paid press releases,
   opinion pieces, interviews and profiles without news, year-end reviews and lists, events and conferences,
   product reviews, and AI or tech news without a link to crypto.
@@ -526,6 +539,12 @@ def load_clusters():
 def update_news():
     now = time.time()
     clusters = [c for c in load_clusters() if now - c["last_ts"] <= RETENTION_HOURS * 3600]
+    # filler rules that changed since the stories were stored apply to them too
+    for c in clusters:
+        c["articles"] = [a for a in c["articles"]
+                         if not FILLER_RE.search(f"{a['title']} {a.get('description', '')}")
+                         and len(a["title"].split()) >= MIN_TITLE_WORDS]
+    clusters = [c for c in clusters if c["articles"]]
     known_links = {a["link"] for c in clusters for a in c["articles"]}
 
     print("Fetching feeds...")
