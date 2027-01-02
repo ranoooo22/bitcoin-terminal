@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # a normal run takes 4-6 min (2.5 of them the Hyperliquid scan). Without a timeout one hung request blocked Rano for 5 h with no log
+    # a normal run takes 4-6 min (3.5 of them the Hyperliquid scan). Without a timeout one hung request blocked Rano for 5 h with no log
     # output: stop and fail loudly instead.
     timeout-minutes: 20
     permissions:
@@ -65,7 +65,7 @@ jobs:
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           # add whichever data files this run produced (a failed job may not have written its file)
-          for f in data.json derivs.json hl_liq.json status.json probe.json; do
+          for f in data.json derivs.json derivs_eth.json hl_liq.json hl_liq_eth.json status.json probe.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           if git diff --staged --quiet; then exit 0; fi

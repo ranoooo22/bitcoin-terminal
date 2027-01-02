@@ -130,3 +130,48 @@ const store = {
         try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignore */ }
     },
 };
+
+/*
+ * The coin shown: BTC or ETH. Chosen with the switch on the Market tab, kept in this browser and in
+ * the address (?asset=eth), so a link or bookmark opens the same coin. Switching reloads the page.
+ * zoneWidths / wallMins: the choices in Settings (the first one marked * is the default).
+ */
+const ASSETS = {
+    btc: {
+        key: 'btc', sym: 'BTC', index: 'BTC-USD', perp: 'BTC-USDT-SWAP', spot: 'BTC-USDT', ctVal: 0.01, hl: 'BTC',
+        hlSigFigs: 3, tv: 'CAPITALCOM:BTCUSD', digits: 1, minMove: 0.1, bookSz: 5000,
+        zoneWidths: [100, 250, 500], zoneDefault: 100, wallMins: [10, 20, 50], wallDefault: 20,
+        derivsFile: 'derivs.json', hlFile: 'hl_liq.json',
+    },
+    eth: {
+        key: 'eth', sym: 'ETH', index: 'ETH-USD', perp: 'ETH-USDT-SWAP', spot: 'ETH-USDT', ctVal: 0.1, hl: 'ETH',
+        hlSigFigs: 4, tv: 'CAPITALCOM:ETHUSD', digits: 2, minMove: 0.01, bookSz: 2500,
+        zoneWidths: [2, 5, 10], zoneDefault: 5, wallMins: [250, 500, 1000], wallDefault: 500,
+        derivsFile: 'derivs_eth.json', hlFile: 'hl_liq_eth.json',
+    },
+};
+const ASSET = (() => {
+    const q = (new URLSearchParams(location.search).get('asset') || '').toLowerCase();
+    if (ASSETS[q]) { store.set('bt_asset', q); return ASSETS[q]; }
+    return ASSETS[store.get('bt_asset', 'btc')] || ASSETS.btc;
+})();
+const instLabel = (inst) => inst.replace('-SWAP', '');   // BTC-USDT-SWAP -> BTC-USDT
+
+function switchAsset(key) {
+    if (!ASSETS[key] || key === ASSET.key) return;
+    store.set('bt_asset', key);
+    const url = new URL(location.href);
+    if (key === 'btc') url.searchParams.delete('asset'); else url.searchParams.set('asset', key);
+    location.href = url.href;
+}
+
+// Static texts: <span data-sym></span> gets the coin's symbol; an element with data-eth="…" shows
+// that text instead of its own when ETH is shown.
+function applyAssetTexts() {
+    document.querySelectorAll('[data-sym]').forEach((el) => { el.textContent = ASSET.sym; });
+    if (ASSET.key === 'eth') document.querySelectorAll('[data-eth]').forEach((el) => { el.innerHTML = el.dataset.eth; });
+    document.querySelectorAll('[data-asset]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.asset === ASSET.key);
+        b.addEventListener('click', () => switchAsset(b.dataset.asset));
+    });
+}

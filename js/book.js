@@ -2,11 +2,12 @@
 
 /*
  * Order book: resting limit orders, live in the browser (every BOOK_POLL_MS while the page is visible).
- *  - OKX BTC-USDT perp and BTC-USDT spot: full books, 5000 levels per side (about ±1.5% and ±2.5%).
- *  - Hyperliquid BTC perp: levels aggregated to $100, 20 per side (about ±4%).
- * Zones: BTC resting per price zone within the chosen range, summed over the chosen venues, with
+ *  - OKX perp and spot of the coin shown (BTC-USDT or ETH-USDT): full books, ASSET.bookSz levels per
+ *    side (BTC 5000: about ±1.5% perp, ±2.5% spot; ETH 2500: about ±1.7% and ±2.5%).
+ *  - Hyperliquid perp: 20 levels per side, aggregated (BTC $100 steps, about ±4%; ETH $1, about ±1.3%).
+ * Zones: coins resting per price zone within the chosen range, summed over the chosen venues, with
  *   the split per venue. Only raw sizes are added up; nothing is weighted.
- * Walls: single OKX price levels of at least settings.wallMin BTC, followed while the page is open:
+ * Walls: single OKX price levels of at least settings.wallMin coins, followed while the page is open:
  *   how long each has stood, and what happened when it vanished: "price reached it" (traded
  *   against or filled) or "pulled" (removed before the price got there). Large orders can be
  *   placed and cancelled at no cost, so a wall's age says more than its size.
@@ -35,7 +36,7 @@ const bookState = {
 // ---------------------------------------------------------------- data
 
 async function fetchOkxBook(instId, mult) {
-    const j = await getJSON(`${OKX}/market/books-full?instId=${instId}&sz=5000`, {}, 9000);
+    const j = await getJSON(`${OKX}/market/books-full?instId=${instId}&sz=${ASSET.bookSz}`, {}, 9000);
     const d = j.data[0];
     const conv = (rows) => rows.map((r) => [Number(r[0]), Number(r[1]) * mult]);
     const bids = conv(d.bids), asks = conv(d.asks);
@@ -45,11 +46,13 @@ async function fetchOkxBook(instId, mult) {
 async function fetchHlBook() {
     const j = await getJSON('https://api.hyperliquid.xyz/info', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'l2Book', coin: 'BTC', nSigFigs: 3 }),
+        body: JSON.stringify({ type: 'l2Book', coin: ASSET.hl, nSigFigs: ASSET.hlSigFigs }),
     }, 9000);
-    // with nSigFigs 3 a bid level at 49,400 holds the bids from 49,400 up to 49,499.9 and an ask
-    // level at 49,500 the asks above 49,400 up to 49,500: put each at the middle of its $100 step
-    const STEP = 100;
+    // aggregated levels: with $100 steps a bid level at 49,400 holds the bids from 49,400 up to
+    // 49,499.9 and an ask level at 49,500 the asks above 49,400 up to 49,500: put each at the middle
+    // of its step. The step is read from the levels (it depends on the price and nSigFigs).
+    const pxs = j.levels[0].map((r) => Number(r.px));
+    const STEP = Math.min(...pxs.slice(1).map((p, i) => Math.round((pxs[i] - p) * 1e6) / 1e6).filter((d) => d > 0));
     const bids = j.levels[0].map((r) => [Number(r.px) + STEP / 2, Number(r.sz)]);
     const asks = j.levels[1].map((r) => [Number(r.px) - STEP / 2, Number(r.sz)]);
     return { ts: Number(j.time), bids, asks, mid: (Number(j.levels[0][0].px) + Number(j.levels[1][0].px)) / 2,
@@ -57,7 +60,7 @@ async function fetchHlBook() {
 }
 
 async function pollBooks() {
-    const jobs = { perp: () => fetchOkxBook('BTC-USDT-SWAP', 0.01), spot: () => fetchOkxBook('BTC-USDT', 1), hl: fetchHlBook };
+    const jobs = { perp: () => fetchOkxBook(ASSET.perp, ASSET.ctVal), spot: () => fetchOkxBook(ASSET.spot, 1), hl: fetchHlBook };
     await Promise.all(Object.entries(jobs).map(async ([v, fn]) => {
         try {
             bookState.books[v] = await fn();
@@ -123,13 +126,13 @@ function renderZonesPanel(spot) {
     }
     const rows = [];
     let spotShown = false;
-    const spotRow = `<div class="zone-spot">Index ${fmt(spot, 1)}</div>`;
+    const spotRow = `<div class="zone-spot">Index ${fmt(spot, ASSET.digits)}</div>`;
     for (const z of bookState.zones) {
         if (!spotShown && z.side === 'buy') { rows.push(spotRow); spotShown = true; }
         const side = z.side;
         const dist = ((z.mid - spot) / spot) * 100;
         const bar = Object.keys(VENUES).filter((v) => z.venues[v]).map((v) =>
-            `<span style="width:${((z.venues[v] / z.total) * 100).toFixed(1)}%;background:rgb(${VENUES[v].rgb})" title="${VENUES[v].label}: ${fmt(z.venues[v], 1)} BTC"></span>`).join('');
+            `<span style="width:${((z.venues[v] / z.total) * 100).toFixed(1)}%;background:rgb(${VENUES[v].rgb})" title="${VENUES[v].label}: ${fmt(z.venues[v], 1)} ${ASSET.sym}"></span>`).join('');
         const split = Object.keys(VENUES).filter((v) => z.venues[v]).map((v) =>
             `<span class="vsplit"><i style="background:rgb(${VENUES[v].rgb})"></i>${VENUES[v].label} ${fmt(z.venues[v], z.venues[v] < 10 ? 1 : 0)}</span>`).join('');
         rows.push(`<div class="zone zone-${side}">
@@ -137,7 +140,7 @@ function renderZonesPanel(spot) {
                 <span class="zone-price">${fmt(z.lo, 0)} – ${fmt(z.hi, 0)}</span>
                 <span class="zone-dist ${dist >= 0 ? 'up' : 'down'}">${fmtSigned(dist, 2)}%</span>
                 <span class="badge zone-tag ${side}">${side === 'buy' ? 'Bids' : 'Asks'}</span>
-                <span class="zone-total">${fmt(z.total, 0)} BTC <span class="muted">${fmtUsd(z.total * z.mid)}</span></span>
+                <span class="zone-total">${fmt(z.total, 0)} ${ASSET.sym} <span class="muted">${fmtUsd(z.total * z.mid)}</span></span>
             </div>
             <div class="zone-bar vbar">${bar}</div>
             <div class="zone-split">${split}</div>
@@ -151,7 +154,7 @@ function renderZonesPanel(spot) {
         b.error && !b.ts ? `<span class="down">${VENUES[v].label}: ${escapeHtml(b.error)}</span>`
             : `${VENUES[v].label} ${b.ts ? utcTime(b.ts / 1000) + ':' + new Date(b.ts).toISOString().slice(17, 19) : '–'}${b.error ? ' <span class="down">(last poll failed)</span>' : ''}`);
     $('zones-asof').innerHTML = parts.join(' · ') + ' UTC';
-    $('zones-sub').textContent = `$${settings.zoneWidth} zones within ±${settings.zoneRange}% · resting limit orders in BTC`;
+    $('zones-sub').textContent = `$${settings.zoneWidth} zones within ±${settings.zoneRange}% · resting limit orders in ${ASSET.sym}`;
 }
 
 function updateBookLines() {
@@ -165,7 +168,7 @@ function updateBookLines() {
             const above = z.side === 'sell';
             bookState.lines.push(state.series.createPriceLine({
                 price: z.mid, color: above ? THEME.down : THEME.up, lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed,
-                axisLabelVisible: true, title: narrow ? `${fmt(z.total, 0)}` : `${above ? 'Asks' : 'Bids'} ${fmt(z.total, 0)} BTC`,
+                axisLabelVisible: true, title: narrow ? `${fmt(z.total, 0)}` : `${above ? 'Asks' : 'Bids'} ${fmt(z.total, 0)} ${ASSET.sym}`,
             }));
         }
     }
@@ -289,21 +292,21 @@ function renderWallsPanel() {
     const ref = state.spot || 0;
     $('walls-list').innerHTML = cur.length ? cur.map((w) => `<tr>
             <td class="${w.side === 'bid' ? 'up' : 'down'}">${w.side === 'bid' ? 'Bid' : 'Ask'}<div class="sub">${w.venue}</div></td>
-            <td class="num">${fmt(w.px, 1)}</td>
-            <td class="num">${fmt(w.btc, 1)}</td>
+            <td class="num">${fmt(w.px, ASSET.digits)}</td>
+            <td class="num">${fmt(w.btc, w.btc >= 100 ? 0 : 1)}</td>
             <td class="num muted">${ref ? fmtSigned(((w.px - ref) / ref) * 100, 2) + '%' : '–'}</td>
             <td class="num">${wallAge(w)}${w.moves ? `<div class="sub" title="Moved ${w.moves} times since first seen">${follows(w) ? 'follows price' : `moved ${w.moves}×`}</div>` : ''}</td></tr>`).join('')
         : `<tr><td colspan="5" class="muted">${!bookState.lastPoll ? 'Loading…'
             : ['perp', 'spot'].every((v) => !bookState.books[v] || bookState.books[v].error) ? 'OKX order books unavailable.'
-            : `No single OKX level with ${settings.wallMin}+ BTC right now.`}</td></tr>`;
+            : `No single OKX level with ${fmt(settings.wallMin, 0)}+ ${ASSET.sym} right now.`}</td></tr>`;
     $('wall-events').innerHTML = bookState.events.length ? bookState.events.map((e) => `<li>
             <span class="muted">${utcTime(e.t / 1000)}</span>
-            <span class="${e.side === 'bid' ? 'up' : 'down'}">${e.side === 'bid' ? 'Bid' : 'Ask'} ${fmt(e.px, 1)}</span>
-            <span>${fmt(e.btc, 1)} BTC, stood ${e.life === 'at open' ? '<1m since the page opened' : e.life}${e.moves ? `, moved ${e.moves}×` : ''}</span>
+            <span class="${e.side === 'bid' ? 'up' : 'down'}">${e.side === 'bid' ? 'Bid' : 'Ask'} ${fmt(e.px, ASSET.digits)}</span>
+            <span>${fmt(e.btc, e.btc >= 100 ? 0 : 1)} ${ASSET.sym}, stood ${e.life === 'at open' ? '<1m since the page opened' : e.life}${e.moves ? `, moved ${e.moves}×` : ''}</span>
             <b class="${e.reached ? '' : 'ev-pulled'}">${e.reached ? 'price reached it' : `pulled, price was ${fmt(e.closest, 2)}% away at closest`}</b>
             <span class="muted">${VENUES[e.venue].label}</span></li>`).join('')
         : `<li class="muted">None yet (walls that stood at least 30 s). Followed since ${utcTime(bookState.pageStart / 1000)} UTC, when the page opened.</li>`;
-    $('walls-sub').textContent = `single price levels with ${settings.wallMin}+ BTC on OKX perp and spot`;
+    $('walls-sub').textContent = `single price levels with ${fmt(settings.wallMin, 0)}+ ${ASSET.sym} on OKX perp and spot`;
 }
 
 // ---------------------------------------------------------------- start

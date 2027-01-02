@@ -1,17 +1,17 @@
 'use strict';
 
 /*
- * Derivatives panel: OKX BTC-USDT perpetual swap. Raw exchange numbers, no interpretation.
+ * Derivatives panel: OKX BTC-USDT or ETH-USDT perpetual swap (the coin shown). Raw exchange numbers, no interpretation.
  *  - Funding rate and open interest: live from OKX in the browser (every 60 s).
  *  - Hourly series (open interest, taker volume, long/short ratios), funding history and
- *    liquidations: derivs.json, written by the workflow every 10 minutes (OKX's statistics
+ *    liquidations: derivs.json / derivs_eth.json, written by the workflow every 10 minutes (OKX's statistics
  *    endpoints can't be called from a browser, and liquidations must be collected continuously).
  * The small charts below the price chart (panes.js) use the same data.
  */
 
 const DERIVS_REFRESH_MS = 5 * 60 * 1000;
 const DERIVS_LIVE_MS = 60 * 1000;
-const DERIVS_INST = 'BTC-USDT-SWAP';
+const DERIVS_INST = ASSET.perp;
 const HOUR = 3600 * 1000;
 
 const derivState = { data: null, live: { funding: null, oi: null, ts: 0 }, error: '' };
@@ -32,7 +32,7 @@ const sumRows = (rows, from, col) => rows.filter((r) => r[0] >= from).reduce((a,
 
 async function loadDerivs() {
     try {
-        const d = await getDataFile('derivs.json');
+        const d = await getDataFile(ASSET.derivsFile);
         if (d.version !== 1) throw new Error('unknown file version');
         derivState.data = d;
         derivState.error = '';
@@ -52,7 +52,7 @@ async function pollDerivsLive() {
         const fr = f.data[0], oi = o.data[0];
         derivState.live = {
             funding: { rate: Number(fr.fundingRate), funding_time: Number(fr.fundingTime), next_time: Number(fr.nextFundingTime) || null },
-            oi: { ts: Number(oi.ts), btc: Number(oi.oiCcy), usd: Number(oi.oiUsd) },
+            oi: { ts: Number(oi.ts), qty: Number(oi.oiCcy), usd: Number(oi.oiUsd) },
             ts: Date.now(),
         };
     } catch (e) {
@@ -87,22 +87,22 @@ function renderDerivs() {
             `current period, settles ${utcTime(fn.funding_time / 1000)} UTC (in ${inHours(fn.funding_time)})` +
             (last ? ` · last settled ${fmtRate(last[1])} at ${utcTime(last[0] / 1000)}` : ''));
     }
-    const oiNow = live.oi || (d && d.oi_now);
+    const oiNow = live.oi || (d && d.oi_now && { ...d.oi_now, qty: d.oi_now.qty ?? d.oi_now.btc }); // qty: in the coin
     if (oiNow) {
         let chg = '';
         const oiRows = d && d.oi;
         if (oiRows && oiRows.length > 24) {
             const ref = oiRows.find((r) => r[0] >= oiNow.ts - 24 * HOUR - HOUR / 2);
-            if (ref) chg = `24 h: <span class="${oiNow.btc >= ref[1] ? 'up' : 'down'}">${fmtSigned((oiNow.btc / ref[1] - 1) * 100, 1)}%</span> (${fmtSigned(oiNow.btc - ref[1], 0)} BTC)`;
+            if (ref) chg = `24 h: <span class="${oiNow.qty >= ref[1] ? 'up' : 'down'}">${fmtSigned((oiNow.qty / ref[1] - 1) * 100, 1)}%</span> (${fmtSigned(oiNow.qty - ref[1], 0)} ${ASSET.sym})`;
         }
-        row('Open interest', `<b>${fmt(oiNow.btc, 0)} BTC</b>`, `${fmtUsd(oiNow.usd)}${chg ? ` · ${chg}` : ''}`);
+        row('Open interest', `<b>${fmt(oiNow.qty, 0)} ${ASSET.sym}</b>`, `${fmtUsd(oiNow.usd)}${chg ? ` · ${chg}` : ''}`);
     }
     if (d && d.taker && d.taker.length) {
         const lastTs = d.taker[d.taker.length - 1][0];
         const from = lastTs - 23 * HOUR;
         const buy = sumRows(d.taker, from, 2), sell = sumRows(d.taker, from, 1);
-        row('Taker volume <span class="muted">(24 h)</span>', `<b class="${buy >= sell ? 'up' : 'down'}">${fmtSigned(buy - sell, 0)} BTC</b>`,
-            `market buys ${fmt(buy, 0)} · market sells ${fmt(sell, 0)} BTC`);
+        row('Taker volume <span class="muted">(24 h)</span>', `<b class="${buy >= sell ? 'up' : 'down'}">${fmtSigned(buy - sell, 0)} ${ASSET.sym}</b>`,
+            `market buys ${fmt(buy, 0)} · market sells ${fmt(sell, 0)} ${ASSET.sym}`);
     }
     if (d && d.liq) {
         const since = d.liq_since || 0;
@@ -133,7 +133,7 @@ function renderDerivs() {
         parts.push(`hourly data & liquidations updated ${escapeHtml(d.generated_utc.slice(11))} UTC (latest hour ${lastH}, still running)`);
         if (d.errors && d.errors.length) parts.push(`<span class="down">last update incomplete: ${escapeHtml(d.errors.join('; '))}</span>`);
     } else if (derivState.error) {
-        parts.push(`<span class="down">derivs.json unavailable (${escapeHtml(derivState.error)})</span>`);
+        parts.push(`<span class="down">${ASSET.derivsFile} unavailable (${escapeHtml(derivState.error)})</span>`);
     }
     $('derivs-asof').innerHTML = parts.join(' · ');
 
@@ -150,9 +150,9 @@ function renderLargestLiqs() {
     el.innerHTML = rows.length ? rows.slice(0, 8).map((r) => `<tr>
             <td>${when(r[0])}</td>
             <td class="${r[1] === 'long' ? 'down' : 'up'}">${r[1] === 'long' ? 'Long' : 'Short'}</td>
-            <td class="num">${fmt(r[2], 2)}</td>
+            <td class="num">${fmt(r[2], r[2] >= 100 ? 0 : 2)}</td>
             <td class="num">${fmtUsd(r[3])}</td>
-            <td class="num muted">${fmt(r[4], 0)}</td></tr>`).join('')
+            <td class="num muted">${fmt(r[4], ASSET.digits > 1 ? 2 : 0)}</td></tr>`).join('')
         : '<tr><td colspan="5" class="muted">None in the last 24 h.</td></tr>';
 }
 
