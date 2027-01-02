@@ -33,7 +33,7 @@
                     <button data-asset="btc" title="Bitcoin">BTC</button>
                     <button data-asset="eth" title="Ether">ETH</button>
                 </div>
-                <div class="seg">
+                <div class="seg" id="mode-group">
                     <button data-chart-mode="spot">Live chart</button>
                     <button data-chart-mode="tradingview">Capital.com</button>
                 </div>
@@ -44,6 +44,7 @@
                 <div class="toolbar-actions">
                     <button class="tool-btn" id="open-layers" aria-haspopup="dialog">Layers <span class="count">–</span></button>
                     <button class="tool-btn" id="open-settings" aria-haspopup="dialog">Settings</button>
+                    <button class="tool-btn" id="toggle-expand" aria-pressed="false" title="Show the chart with all layers on the whole screen">Full screen</button>
                 </div>
             </div>
 
@@ -236,6 +237,7 @@
     <script src="js/hlliq.js"></script>
     <script src="js/panes.js"></script>
     <script src="js/layers.js"></script>
+    <script src="js/expand.js"></script>
     <script src="js/news.js"></script>
     <script src="js/status.js"></script>
     <script>
@@ -252,6 +254,7 @@
             applyAssetTexts();
             startMarket();
             startLayers();
+            startExpand();
             startBook();
             startHl();
             startDerivs();

@@ -3,6 +3,8 @@
 /*
  * Market tab: live price of the coin shown (BTC or ETH, see ASSET in util.js) and the main chart.
  *  - Price & candles: OKX BTC-USD / ETH-USD index (composite of spot exchange prices), live in the browser.
+ *    The price comes from OKX's public WebSocket (several updates a second); while the stream is down
+ *    the REST endpoint is polled every 2 s instead.
  *  - Candles load newest first; older pages follow one by one, so the chart shows at once and the
  *    browser never fires many requests together.
  *  - The TradingView widget shows the Capital.com BTC/USD or ETH/USD feed as an alternative chart (as on the gold site).
@@ -16,7 +18,9 @@ const TF_SECONDS = { '1m': 60, '5m': 300, '15m': 900, '1H': 3600, '4H': 14400, '
 const HISTORY_PAGES = 4;          // older pages of 100 candles loaded after the first one (500 candles)
 const HISTORY_PAGE_GAP_MS = 250;  // pause between them (OKX: 10 requests / 2 s for this endpoint)
 
-const SPOT_POLL_MS = 2000;
+const SPOT_POLL_MS = 2000;          // REST fallback while the stream is down
+const OKX_WS = 'wss://ws.okx.com/ws/v5/public';
+const STREAM_STALE_MS = 5000;        // no stream message for this long: the REST poll takes over
 const CANDLE_REFRESH_MS = 60 * 1000;
 const PRICE_DIGITS = ASSET.digits; // the OKX BTC-USD index has one decimal, ETH-USD two
 const TV_SYMBOL = ASSET.tv;
@@ -59,22 +63,87 @@ const state = {
 
 // ---------------------------------------------------------------- spot
 
+// One index value (same fields from the stream and from REST) -> header and the latest candle.
+function applySpotTick(t) {
+    const ts = Number(t.ts) / 1000;
+    if (state.spotTs && ts < state.spotTs) return;   // older than what is shown (a late poll answer)
+    state.spot = Number(t.idxPx);
+    state.open24h = Number(t.open24h);
+    state.high24h = Number(t.high24h);
+    state.low24h = Number(t.low24h);
+    state.spotTs = ts;
+    renderSpotHeader();
+    applySpotToCandles();
+}
+
+// REST fallback: runs every 2 s, but only fetches while the stream is silent.
 async function pollSpot() {
+    if (Date.now() - stream.lastMsg < STREAM_STALE_MS) return;
     try {
         const j = await getJSON(`${OKX}/market/index-tickers?instId=${SPOT_INST}`);
         const t = j.data && j.data[0];
         if (!t) throw new Error('no data');
-        state.spot = Number(t.idxPx);
-        state.open24h = Number(t.open24h);
-        state.high24h = Number(t.high24h);
-        state.low24h = Number(t.low24h);
-        state.spotTs = Number(t.ts) / 1000;
-        renderSpotHeader();
-        applySpotToCandles();
+        applySpotTick(t);
     } catch (e) {
         $('hdr-spot-time').textContent = `price feed: ${e.message}`;
         $('hdr-spot-time').classList.add('down');
     }
+}
+
+// ---------------------------------------------------------------- live stream (OKX public WebSocket)
+// Channel index-tickers: the same values as the REST endpoint, pushed as the index changes.
+// Closed while the page is hidden; reconnects with a growing pause (1 s up to 60 s).
+const stream = { ws: null, lastMsg: 0, retryMs: 1000, timer: null, ping: null };
+
+function openStream() {
+    if (stream.ws || !window.WebSocket || document.visibilityState !== 'visible') return;
+    let ws;
+    try { ws = new WebSocket(OKX_WS); } catch (e) { scheduleReconnect(); return; }
+    stream.ws = ws;
+    ws.onopen = () => {
+        ws.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'index-tickers', instId: SPOT_INST }] }));
+        // OKX drops a connection that is silent for 30 s; a ping keeps it open in very quiet markets
+        stream.ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 20000);
+    };
+    ws.onmessage = (ev) => {
+        if (ev.data === 'pong') return;
+        let m;
+        try { m = JSON.parse(ev.data); } catch (e) { return; }
+        const t = m.data && m.data[0];
+        if (!t || !t.idxPx) return;
+        stream.lastMsg = Date.now();
+        stream.retryMs = 1000;
+        applySpotTick(t);
+    };
+    ws.onerror = () => { /* onclose follows */ };
+    ws.onclose = () => {
+        clearInterval(stream.ping);
+        if (stream.ws === ws) { stream.ws = null; scheduleReconnect(); }
+    };
+}
+
+function scheduleReconnect() {
+    clearTimeout(stream.timer);
+    if (document.visibilityState !== 'visible') return;
+    stream.timer = setTimeout(openStream, stream.retryMs);
+    stream.retryMs = Math.min(stream.retryMs * 2, 60000);
+}
+
+function closeStream() {
+    clearTimeout(stream.timer);
+    clearInterval(stream.ping);
+    const ws = stream.ws;
+    stream.ws = null;
+    stream.lastMsg = 0;
+    if (ws) ws.close();
+}
+
+function startStream() {
+    openStream();
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') { stream.retryMs = 1000; openStream(); }
+        else closeStream();
+    });
 }
 
 function renderSpotHeader() {
@@ -183,7 +252,7 @@ function updateCaption() {
     const n = state.candles.length;
     const from = n ? utcTime(state.candles[0].time, true) : '–';
     const items = [`<span class="lg"><i class="lg-candle"></i>OKX ${ASSET.sym}/USD index (composite of spot exchange prices), ${settings.tf} candles, ${n} bars from ${from} UTC;
-        refreshed ${state.candlesTs ? utcTime(state.candlesTs) : '–'} UTC, the latest bar follows the live index every 2 s</span>`];
+        refreshed ${state.candlesTs ? utcTime(state.candlesTs) : '–'} UTC, the latest bar follows the live index (OKX stream, several updates a second; polled every 2 s while the stream is down)</span>`];
     const L = settings.layers;
     if (L.zones) items.push(`<span class="lg"><i class="lg-zone-buy"></i><i class="lg-zone-sell"></i>Order book zones: resting bids (green) and asks (red), $${settings.zoneWidth} zones within ±${settings.zoneRange}%</span>`);
     if (L.walls) items.push(`<span class="lg"><i class="lg-walls"></i>Walls: single OKX levels with ${fmt(settings.wallMin, 0)}+ ${ASSET.sym}, with their age</span>`);
@@ -308,6 +377,7 @@ async function startMarket() {
     initChart();
     updateCaption();
     if (settings.chartMode === 'tradingview') loadTradingView();
+    startStream();
     every(SPOT_POLL_MS, pollSpot);
     await loadCandles();
     setInterval(() => { if (document.visibilityState === 'visible') refreshCandles(); }, CANDLE_REFRESH_MS);
