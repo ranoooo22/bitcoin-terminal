@@ -72,7 +72,7 @@ async function pollBooks() {
     computeBookZones();
 }
 
-// The index price is polled every 2 s (market.js); remember its range between two book polls so a
+// The index price arrives live (market.js); sample it every second to remember its range between two book polls so a
 // wall that vanished can be checked against where the price went in between.
 function sampleIndex() {
     if (!state.spot) return;
