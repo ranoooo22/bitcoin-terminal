@@ -2,7 +2,7 @@
 
 /*
  * Small charts below the price chart, chosen in the Layers menu (as on the gold site). They reuse
- * derivs.json (derivs.js), no extra requests. OKX BTC-USDT perpetual swap:
+ * derivs.json / derivs_eth.json (derivs.js), no extra requests. OKX BTC-USDT or ETH-USDT perpetual swap:
  *  - flow:    taker buy minus sell volume per hour, and its running total
  *  - oi:      open interest
  *  - funding: settled funding rates
@@ -25,13 +25,13 @@ const derivsReady = (key) => () => derivState.data && (derivState.data[key] || [
 const PANE_DEFS = {
     flow: {
         title: 'Taker buy vs sell',
-        source: 'OKX BTC-USDT perp, hourly',
+        source: `OKX ${instLabel(ASSET.perp)} perp, hourly`,
         ready: derivsReady('taker'),
         summary: () => {
             const rows = derivState.data.taker;
             const from = rows[rows.length - 1][0] - 23 * HOUR;
             const buy = sumRows(rows, from, 2), sell = sumRows(rows, from, 1), d = buy - sell;
-            return `Last 24 h: <b class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? 'more market buying' : 'more market selling'}, ${fmtSigned(d, 0)} BTC</b> (${fmt((sell / (buy + sell)) * 100, 0)}% of taker volume were sells)`;
+            return `Last 24 h: <b class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? 'more market buying' : 'more market selling'}, ${fmtSigned(d, 0)} ${ASSET.sym}</b> (${fmt((sell / (buy + sell)) * 100, 0)}% of taker volume were sells)`;
         },
         draw: (chart) => {
             const rows = paneRows(derivState.data.taker, PANE_DAYS);
@@ -47,11 +47,11 @@ const PANE_DEFS = {
             chart.addLineSeries({ priceScaleId: 'left', color: THEME.accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(line);
             chart.applyOptions({ leftPriceScale: { visible: false }, localization: { priceFormatter: (p) => fmt(p, 0) } });
         },
-        legend: `bars: market buys minus market sells per hour (BTC) · orange line: running total over ${PANE_DAYS} days`,
+        legend: `bars: market buys minus market sells per hour (${ASSET.sym}) · orange line: running total over ${PANE_DAYS} days`,
     },
     oi: {
         title: 'Open interest',
-        source: 'OKX BTC-USDT perp, hourly',
+        source: `OKX ${instLabel(ASSET.perp)} perp, hourly`,
         ready: derivsReady('oi'),
         summary: () => {
             const rows = derivState.data.oi;
@@ -59,17 +59,17 @@ const PANE_DEFS = {
             const ago = (h) => rows.find((r) => r[0] >= last[0] - h * HOUR);
             const d1 = ago(24), d7 = ago(PANE_DAYS * 24);
             const pct = (ref) => (ref ? `<span class="${last[1] >= ref[1] ? 'up' : 'down'}">${fmtSigned((last[1] / ref[1] - 1) * 100, 1)}%</span>` : '–');
-            return `<b>${fmt(last[1], 0)} BTC</b> (${fmtUsd(last[2])}) · 24 h ${pct(d1)} · ${PANE_DAYS} days ${pct(d7)}`;
+            return `<b>${fmt(last[1], 0)} ${ASSET.sym}</b> (${fmtUsd(last[2])}) · 24 h ${pct(d1)} · ${PANE_DAYS} days ${pct(d7)}`;
         },
         draw: (chart) => {
             const s = chart.addAreaSeries({ lineColor: THEME.info, topColor: rgba('info', 0.18), bottomColor: rgba('info', 0.02), lineWidth: 2, priceLineVisible: false });
             s.setData(paneRows(derivState.data.oi, PANE_DAYS).map((r) => ({ time: tsec(r[0]), value: r[1] })));
         },
-        legend: 'open contracts in BTC (not affected by the price, unlike the USD value)',
+        legend: `open contracts in ${ASSET.sym} (not affected by the price, unlike the USD value)`,
     },
     funding: {
         title: 'Funding rate',
-        source: 'OKX BTC-USDT perp, every 8 h',
+        source: `OKX ${instLabel(ASSET.perp)} perp, every 8 h`,
         ready: derivsReady('funding'),
         summary: () => {
             const rows = derivState.data.funding;
@@ -88,7 +88,7 @@ const PANE_DEFS = {
     },
     ls: {
         title: 'Long/short ratio',
-        source: 'OKX BTC-USDT perp, hourly',
+        source: `OKX ${instLabel(ASSET.perp)} perp, hourly`,
         ready: derivsReady('ls_acc'),
         summary: () => {
             const a = derivState.data.ls_acc, t = derivState.data.ls_top || [];
@@ -107,7 +107,7 @@ const PANE_DEFS = {
     },
     liq: {
         title: 'Liquidations',
-        source: 'OKX BTC-USDT perp, hourly',
+        source: `OKX ${instLabel(ASSET.perp)} perp, hourly`,
         ready: derivsReady('liq'),
         summary: () => {
             const t = liqTotals(derivState.data, 24);

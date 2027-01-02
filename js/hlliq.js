@@ -1,10 +1,11 @@
 'use strict';
 
 /*
- * Hyperliquid liquidation levels: exact liquidation prices of public BTC positions on Hyperliquid
- * (an on-chain perpetual exchange), from hl_liq.json (workflow, every 10 minutes, hl.py).
+ * Hyperliquid liquidation levels: exact liquidation prices of public BTC or ETH positions on Hyperliquid
+ * (an on-chain perpetual exchange), from hl_liq.json / hl_liq_eth.json (workflow, every 10 minutes, hl.py).
+ * The file holds the positions whose liquidation price is within ±30% of the price.
  * Not a model: each price is the one Hyperliquid itself reports for that position. Limits:
- *  - Coverage: only wallets the workflow has seen trading BTC; the share of Hyperliquid's BTC open
+ *  - Coverage: only wallets the workflow has seen trading BTC or ETH; the share of Hyperliquid's open
  *    interest found is shown. Other exchanges' positions are not public.
  *  - Cross-margin positions' liquidation prices move with the account's margin and other positions.
  * Clusters: positions summed per price zone (same width as the order book zones), long positions'
@@ -20,7 +21,7 @@ const hlState = { data: null, error: '', clusters: [], max: 0, lines: [] };
 
 async function loadHl() {
     try {
-        const d = await getDataFile('hl_liq.json');
+        const d = await getDataFile(ASSET.hlFile);
         if (d.version !== 1) throw new Error('unknown file version');
         hlState.data = d;
         hlState.error = '';
@@ -62,24 +63,26 @@ function renderHlPanel(ref) {
         return;
     }
     const cov = d.coverage !== null ? fmt(d.coverage * 100, 1) : '–';
-    $('hl-sub').innerHTML = `${d.positions.length} positions = <b>${cov}%</b> of Hyperliquid's BTC open interest (${fmt(d.oi_btc, 0)} BTC) · updated ${escapeHtml(d.generated_utc.slice(11))} UTC`;
+    // files written before ETH was added: oi_btc, and every position listed
+    const nFound = d.positions_found ?? d.positions.length, oi = d.oi ?? d.oi_btc;
+    $('hl-sub').innerHTML = `${fmt(nFound, 0)} positions = <b>${cov}%</b> of Hyperliquid's ${ASSET.sym} open interest (${fmt(oi, 0)} ${ASSET.sym}) · updated ${escapeHtml(d.generated_utc.slice(11))} UTC`;
     if (!hlState.clusters.length) {
         $('hl-list').innerHTML = `<div class="empty">No liquidation levels within ±${HL_RANGE_PCT}% among the positions found so far.</div>`;
     } else {
         const rows = [];
         let refShown = false;
         for (const c of hlState.clusters) {
-            if (!refShown && c.side === 'long') { rows.push(`<div class="zone-spot">${hlState.refLabel} ${fmt(ref, 1)}</div>`); refShown = true; }
+            if (!refShown && c.side === 'long') { rows.push(`<div class="zone-spot">${hlState.refLabel} ${fmt(ref, ASSET.digits)}</div>`); refShown = true; }
             const mid = (c.lo + c.hi) / 2, dist = ((mid - ref) / ref) * 100;
             rows.push(`<div class="hl-row">
                 <span class="zone-price">${fmt(c.lo, 0)} – ${fmt(c.hi, 0)}</span>
                 <span class="zone-dist ${dist >= 0 ? 'up' : 'down'}">${fmtSigned(dist, 1)}%</span>
                 <span class="badge zone-tag ${c.side === 'long' ? 'sell' : 'buy'}">${c.side === 'long' ? 'Longs' : 'Shorts'}</span>
-                <span class="zone-total">${fmt(c.btc, c.btc < 10 ? 1 : 0)} BTC <span class="muted">${fmtUsd(c.usd)} · ${c.n} pos.</span></span>
+                <span class="zone-total">${fmt(c.btc, c.btc < 10 ? 1 : 0)} ${ASSET.sym} <span class="muted">${fmtUsd(c.usd)} · ${c.n} pos.</span></span>
                 <span class="zone-bar"><span style="width:${((c.btc / hlState.max) * 100).toFixed(0)}%;background:${c.side === 'long' ? THEME.down : THEME.up}"></span></span>
             </div>`);
         }
-        if (!refShown) rows.push(`<div class="zone-spot">${hlState.refLabel} ${fmt(ref, 1)}</div>`);
+        if (!refShown) rows.push(`<div class="zone-spot">${hlState.refLabel} ${fmt(ref, ASSET.digits)}</div>`);
         $('hl-list').innerHTML = rows.join('');
     }
     // the largest positions with a liquidation price within 5%
@@ -89,8 +92,8 @@ function renderHlPanel(ref) {
             <td class="${side === 'long' ? 'down' : 'up'}">${side === 'long' ? 'Long' : 'Short'}
                 <div class="sub">${lev ? `${lev}x` : ''} ${type === 'cross' ? 'cross' : type === 'isolated' ? 'isolated' : ''}</div></td>
             <td class="num">${fmt(btc, btc < 10 ? 2 : 0)}</td>
-            <td class="num">${fmt(entry, 0)}</td>
-            <td class="num"><b>${fmt(liq, 0)}</b></td>
+            <td class="num">${fmt(entry, ASSET.digits > 1 ? 2 : 0)}</td>
+            <td class="num"><b>${fmt(liq, ASSET.digits > 1 ? 2 : 0)}</b></td>
             <td class="num muted">${fmtSigned(((liq - ref) / ref) * 100, 1)}%</td></tr>`).join('')
         : '<tr><td colspan="5" class="muted">None within 5% of the price.</td></tr>';
 }
@@ -105,7 +108,7 @@ function updateHlLines() {
         hlState.clusters.filter((c) => c.side === side).sort((a, b) => b.btc - a.btc).slice(0, HL_LINES_PER_SIDE).forEach((c) => {
             hlState.lines.push(state.series.createPriceLine({
                 price: (c.lo + c.hi) / 2, color: rgba('violet', 0.9), lineWidth: 1, lineStyle: LightweightCharts.LineStyle.SparseDotted,
-                axisLabelVisible: true, title: narrow ? 'HL' : `HL ${side === 'long' ? 'long' : 'short'} liq. ${fmt(c.btc, 0)} BTC`,
+                axisLabelVisible: true, title: narrow ? 'HL' : `HL ${side === 'long' ? 'long' : 'short'} liq. ${fmt(c.btc, c.btc < 10 ? 1 : 0)} ${ASSET.sym}`,
             }));
         });
     }

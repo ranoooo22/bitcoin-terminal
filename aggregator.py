@@ -1,7 +1,7 @@
 """Entry point of the update workflow (python -u aggregator.py).
 
-Runs the derivatives job (derivs.py -> derivs.json), the Hyperliquid positions job (hl.py ->
-hl_liq.json), the news pipeline (news.py -> data.json), then
+Runs the derivatives jobs (derivs.py -> derivs.json for BTC, derivs_eth.json for ETH), the Hyperliquid
+positions job (hl.py -> hl_liq.json, hl_liq_eth.json), the news pipeline (news.py -> data.json), then
 the market data jobs in extras.py, then
 writes status.json: when this run finished and which jobs worked, so the page can show how
 fresh the backend data is.
@@ -27,6 +27,7 @@ def main():
     started = time.time()
     # derivatives first: quick, and the liquidation pages should be read as soon as possible
     results = {"derivs": extras.run_job(derivs.update_derivs)}
+    results["derivs_eth"] = extras.run_job(derivs.update_derivs_eth)
     results["hyperliquid"] = extras.run_job(hl.update_hl)
     results["news"] = extras.run_job(news.update_news)
     results.update(extras.run_all())

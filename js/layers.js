@@ -68,6 +68,9 @@ function startLayers() {
         Object.assign(settings.layers, LAYER_PRESETS[b.dataset.preset]);
         applyLayers();
     }));
+    // zone size and wall size choices depend on the coin (ASSETS in util.js)
+    $('opt-zone-width').innerHTML = ASSET.zoneWidths.map((v) => `<option value="${v}">$${v}</option>`).join('');
+    $('opt-wall-min').innerHTML = ASSET.wallMins.map((v) => `<option value="${v}">${fmt(v, 0)} ${ASSET.sym}</option>`).join('');
     for (const [id, key] of [['opt-zone-width', 'zoneWidth'], ['opt-zone-range', 'zoneRange'], ['opt-wall-min', 'wallMin']]) {
         const el = $(id);
         el.value = String(settings[key]);

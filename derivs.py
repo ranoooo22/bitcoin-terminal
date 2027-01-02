@@ -1,10 +1,11 @@
-"""Derivatives data of OKX's BTC-USDT perpetual swap (BTC-USDT-SWAP) -> derivs.json.
+"""Derivatives data of OKX's USDT perpetual swaps: BTC-USDT-SWAP -> derivs.json,
+ETH-USDT-SWAP -> derivs_eth.json (same layout; amounts in the file's coin, BTC or ETH).
 
 Run by aggregator.py every 10 minutes. Raw exchange numbers only, each with its timestamp.
 
 - Hourly series (OKX "Rubik" statistics; not callable from a browser, no CORS):
-    oi      open interest                      [ts, BTC, USD]
-    taker   taker (market order) volume        [ts, sell BTC, buy BTC]
+    oi      open interest                      [ts, coin, USD]
+    taker   taker (market order) volume        [ts, sell coin, buy coin]
     ls_acc  long/short ratio of accounts       [ts, ratio]
     ls_top  long/short ratio of top traders' positions (top 5% by margin)  [ts, ratio]
   OKX keeps about 30 days; the file keeps HOURLY_KEEP_DAYS and builds up history from there.
@@ -13,7 +14,7 @@ Run by aggregator.py every 10 minutes. Raw exchange numbers only, each with its 
 - Liquidations: OKX publishes filled liquidation orders for about 24 hours, newest first, 100 per
   request (at busy times 100 cover only minutes). Every run pages back to where the last run
   stopped, so nothing is lost while runs are less than ~24 h apart. Stored as hourly totals
-  [ts, long n, long BTC, long USD, short n, short BTC, short USD] plus the largest ones of the
+  [ts, long n, long coin, long USD, short n, short coin, short USD] plus the largest ones of the
   last 24 h. A long liquidation is a forced sell (side "sell"), a short liquidation a forced buy.
   USD value = size x bankruptcy price (the price the order was filled at is not published).
 """
@@ -24,10 +25,11 @@ import requests
 from extras import HTTP_HEADERS, REQUEST_TIMEOUT, read_json, utc_now_str, write_json
 
 OKX = "https://www.okx.com/api/v5"
-INST = "BTC-USDT-SWAP"
-ULY = "BTC-USDT"
-CT_VAL = 0.01          # BTC per contract (checked: /public/instruments ctVal 0.01, ctValCcy BTC)
-FILE = "derivs.json"
+# ct_val: coin per contract (checked: /public/instruments ctVal 0.01 ctValCcy BTC; ctVal 0.1 ctValCcy ETH)
+ASSETS = {
+    "BTC": {"inst": "BTC-USDT-SWAP", "uly": "BTC-USDT", "ct_val": 0.01, "file": "derivs.json"},
+    "ETH": {"inst": "ETH-USDT-SWAP", "uly": "ETH-USDT", "ct_val": 0.1, "file": "derivs_eth.json"},
+}
 VERSION = 1
 
 HOURLY_KEEP_DAYS = 30
@@ -40,17 +42,18 @@ LIQ_MAX_PAGES = 150    # 15'000 orders per run: covers a very busy day after a p
 LIQ_OVERLAP_MS = 120_000  # re-read the last 2 minutes; duplicates are dropped by key
 LIQ_LARGEST = 10
 
-HOURLY_SERIES = {
-    # name: (path, row -> stored row)
-    "oi": (f"/rubik/stat/contracts/open-interest-history?instId={INST}&period=1H",
-           lambda r: [int(r[0]), round(float(r[2]), 2), round(float(r[3]))]),
-    "taker": (f"/rubik/stat/taker-volume-contract?instId={INST}&period=1H&unit=0",
-              lambda r: [int(r[0]), round(float(r[1]), 3), round(float(r[2]), 3)]),
-    "ls_acc": (f"/rubik/stat/contracts/long-short-account-ratio-contract?instId={INST}&period=1H",
-               lambda r: [int(r[0]), round(float(r[1]), 4)]),
-    "ls_top": (f"/rubik/stat/contracts/long-short-position-ratio-contract-top-trader?instId={INST}&period=1H",
-               lambda r: [int(r[0]), round(float(r[1]), 4)]),
-}
+def hourly_series(inst):
+    return {
+        # name: (path, row -> stored row)
+        "oi": (f"/rubik/stat/contracts/open-interest-history?instId={inst}&period=1H",
+               lambda r: [int(r[0]), round(float(r[2]), 2), round(float(r[3]))]),
+        "taker": (f"/rubik/stat/taker-volume-contract?instId={inst}&period=1H&unit=0",
+                  lambda r: [int(r[0]), round(float(r[1]), 3), round(float(r[2]), 3)]),
+        "ls_acc": (f"/rubik/stat/contracts/long-short-account-ratio-contract?instId={inst}&period=1H",
+                   lambda r: [int(r[0]), round(float(r[1]), 4)]),
+        "ls_top": (f"/rubik/stat/contracts/long-short-position-ratio-contract-top-trader?instId={inst}&period=1H",
+                   lambda r: [int(r[0]), round(float(r[1]), 4)]),
+    }
 
 
 def okx_get(path, params=None):
@@ -69,10 +72,10 @@ def merge_rows(old, new, keep_from):
     return [by_ts[t] for t in sorted(by_ts) if t >= keep_from]
 
 
-def update_hourly(data, now_ms):
+def update_hourly(a, data, now_ms):
     keep_from = now_ms - HOURLY_KEEP_DAYS * 86_400_000
     notes = []
-    for name, (path, conv) in HOURLY_SERIES.items():
+    for name, (path, conv) in hourly_series(a["inst"]).items():
         old = data.get(name) or []
         last = old[-1][0] if old else keep_from
         fetched, end = [], None
@@ -91,28 +94,29 @@ def update_hourly(data, now_ms):
     return ", ".join(notes)
 
 
-def update_funding(data):
-    hist = okx_get("/public/funding-rate-history", {"instId": INST, "limit": 100})
+def update_funding(a, data):
+    hist = okx_get("/public/funding-rate-history", {"instId": a["inst"], "limit": 100})
     rows = [[int(r["fundingTime"]), float(r["realizedRate"] or r["fundingRate"])] for r in hist]
     data["funding"] = merge_rows(data.get("funding") or [], rows, 0)[-FUNDING_KEEP:]
-    cur = okx_get("/public/funding-rate", {"instId": INST})[0]
+    cur = okx_get("/public/funding-rate", {"instId": a["inst"]})[0]
     data["funding_now"] = {"rate": float(cur["fundingRate"]), "funding_time": int(cur["fundingTime"]),
                            "next_time": int(cur["nextFundingTime"] or 0) or None}
-    oi = okx_get("/public/open-interest", {"instType": "SWAP", "instId": INST})[0]
-    data["oi_now"] = {"ts": int(oi["ts"]), "btc": round(float(oi["oiCcy"]), 2), "usd": round(float(oi["oiUsd"]))}
+    oi = okx_get("/public/open-interest", {"instType": "SWAP", "instId": a["inst"]})[0]
+    # qty: open interest in the coin (BTC or ETH)
+    data["oi_now"] = {"ts": int(oi["ts"]), "qty": round(float(oi["oiCcy"]), 2), "usd": round(float(oi["oiUsd"]))}
 
 
 def liq_key(x):
     return f"{x['ts']}|{x['side']}|{x['sz']}|{x['bkPx']}"
 
 
-def update_liquidations(data, now_ms):
+def update_liquidations(a, data, now_ms):
     cursor = data.get("liq_cursor") or {}
     since = cursor.get("ts") or now_ms - LIQ_FIRST_RUN_HOURS * 3_600_000
     known = set(cursor.get("keys") or [])
     new, after, prev_after, complete = [], None, None, False
     for _ in range(LIQ_MAX_PAGES):
-        params = {"instType": "SWAP", "uly": ULY, "state": "filled", "limit": 100}
+        params = {"instType": "SWAP", "uly": a["uly"], "state": "filled", "limit": 100}
         if after:
             params["after"] = after
         d = okx_get("/public/liquidation-orders", params)
@@ -141,7 +145,7 @@ def update_liquidations(data, now_ms):
     largest = [r for r in data.get("liq_largest") or [] if r[0] >= now_ms - 86_400_000]
     for x in new:
         t = int(x["ts"])
-        btc = float(x["sz"]) * CT_VAL
+        btc = float(x["sz"]) * a["ct_val"]  # in the coin (BTC or ETH)
         usd = btc * float(x["bkPx"])
         h = t // 3_600_000 * 3_600_000
         b = buckets.setdefault(h, [h, 0, 0.0, 0.0, 0, 0.0, 0.0])
@@ -168,24 +172,29 @@ def update_liquidations(data, now_ms):
     return f"{len(new)} new liquidations" + ("" if complete else " (page limit hit)")
 
 
-def update_derivs():
+def update_derivs(coin="BTC"):
+    a = ASSETS[coin]
     now_ms = int(time.time() * 1000)
-    data = read_json(FILE, {})
+    data = read_json(a["file"], {})
     if data.get("version") != VERSION:
         data = {}
     errors, info = [], []
-    for name, step in (("hourly", lambda: update_hourly(data, now_ms)), ("funding", lambda: update_funding(data)),
-                       ("liquidations", lambda: update_liquidations(data, now_ms))):
+    for name, step in (("hourly", lambda: update_hourly(a, data, now_ms)), ("funding", lambda: update_funding(a, data)),
+                       ("liquidations", lambda: update_liquidations(a, data, now_ms))):
         try:
             info.append(step() or name)
         except Exception as ex:  # keep the other parts and the old data of this one
-            print(f"::error::derivs {name}: {type(ex).__name__}: {ex}")
+            print(f"::error::derivs {coin} {name}: {type(ex).__name__}: {ex}")
             errors.append(f"{name}: {type(ex).__name__}: {ex}"[:200])
-    data.update({"version": VERSION, "generated_utc": utc_now_str(), "inst": INST, "ct_val": CT_VAL,
+    data.update({"version": VERSION, "generated_utc": utc_now_str(), "coin": coin, "inst": a["inst"], "ct_val": a["ct_val"],
                  "errors": errors})
-    write_json(FILE, data)
+    write_json(a["file"], data)
     summary = "; ".join(i for i in info if i)
-    print(f"Derivs: {summary}")
+    print(f"Derivs {coin}: {summary}")
     if errors:
         raise RuntimeError("; ".join(errors))
     return summary
+
+
+def update_derivs_eth():
+    return update_derivs("ETH")
